@@ -167,7 +167,7 @@ func showSettingsDialog(m *manager) {
 	appendScrolledPage(langBox, langLabel)
 
 	// --- About tab ---
-	aboutBox := buildAboutTab(m)
+	aboutBox, getTelemetryOptOut := buildAboutTab(m)
 	aboutLabel, _ := gtk.LabelNew(m.t("settings.tab.about"))
 	appendScrolledPage(aboutBox, aboutLabel)
 
@@ -229,6 +229,7 @@ func showSettingsDialog(m *manager) {
 			newCfg.WindSpeedUnit = getWindUnit()                             // collect wind speed unit
 			newCfg.IconTheme = config.NormalizeIconTheme(config.IconTheme(iconThemeCombo.GetActiveID()))
 			newCfg.ViewMode = config.NormalizeViewMode(getViewMode()) // collect selected view mode
+			newCfg.TelemetryOptOut = getTelemetryOptOut()
 			applyPlacement(&newCfg)
 
 			fs := getFontSizes()
@@ -2222,8 +2223,8 @@ func buildLanguageTab(m *manager, initialLocale string) (*gtk.Box, func() string
 	return outer, func() string { return selected }
 }
 
-// buildAboutTab creates the About tab showing app info and links.
-func buildAboutTab(m *manager) *gtk.Box {
+// buildAboutTab creates the About tab showing app info, telemetry opt-out, and links.
+func buildAboutTab(m *manager) (*gtk.Box, func() bool) {
 	vbox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 12)
 	vbox.SetMarginTop(20)
 	vbox.SetMarginStart(20)
@@ -2270,6 +2271,26 @@ func buildAboutTab(m *manager) *gtk.Box {
 	sep3, _ := gtk.SeparatorNew(gtk.ORIENTATION_HORIZONTAL)
 	vbox.PackStart(sep3, false, false, 4)
 
+	// Anonymous telemetry opt-out section.
+	telemetryTitleLbl, _ := gtk.LabelNew("")
+	telemetryTitleLbl.SetMarkup("<b>" + glib.MarkupEscapeText(m.t("settings.about.telemetry.title")) + "</b>")
+	telemetryTitleLbl.SetHAlign(gtk.ALIGN_START)
+	vbox.PackStart(telemetryTitleLbl, false, false, 0)
+
+	telemetryOptOutCheck, _ := gtk.CheckButtonNewWithLabel(m.t("settings.about.telemetry.optOut"))
+	telemetryOptOutCheck.SetActive(m.cfg.TelemetryOptOut)
+	vbox.PackStart(telemetryOptOutCheck, false, false, 0)
+
+	telemetryDescLbl, _ := gtk.LabelNew(m.t("settings.about.telemetry.description"))
+	telemetryDescLbl.SetHAlign(gtk.ALIGN_START)
+	telemetryDescLbl.SetXAlign(0)
+	telemetryDescLbl.SetLineWrap(true)
+	telemetryDescLbl.SetMaxWidthChars(70)
+	vbox.PackStart(telemetryDescLbl, false, false, 0)
+
+	sep4, _ := gtk.SeparatorNew(gtk.ORIENTATION_HORIZONTAL)
+	vbox.PackStart(sep4, false, false, 4)
+
 	// Links on a single horizontal row, shown by name only (no raw URLs).
 	linksRow, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 6)
 	linksRow.SetHAlign(gtk.ALIGN_START)
@@ -2291,7 +2312,7 @@ func buildAboutTab(m *manager) *gtk.Box {
 	}
 	vbox.PackStart(linksRow, false, false, 0)
 
-	return vbox
+	return vbox, func() bool { return telemetryOptOutCheck.GetActive() }
 }
 
 // buildTickerTab builds the Ticker Settings tab: enable switch, multi-select

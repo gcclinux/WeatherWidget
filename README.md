@@ -175,7 +175,7 @@ There are two ways to fix this:
 *Note: A `-software` flag is also available (`.\weatherwidget.exe -software`) which instructs the Fyne framework to prefer software rendering, but this still requires basic OpenGL driver availability at the OS level.*
 
 ## Changelog
-### v2.3.0 — 2026-12-XX
+### v2.3.0 — 2026-11-30
 - **ENHANCEMENTS**
   - Centralized City Search in RemoteAPIAdapter.SearchCity for ui-windows, ui-darwin, ui-gtk.
   - Nearby-zone fallback: added internal/tzlookup. Lookup first tries the exact coordinates. If that returns nothing, it probes rings of 16 points at growing radii (0.02° up to 0.5°) and returns the most common zone from the first ring that finds one.

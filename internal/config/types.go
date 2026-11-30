@@ -129,6 +129,12 @@ type Config struct {
 	// 0 means "auto" (match monitor DPI / resolution).
 	// Positive values (e.g. 100, 125, 150, 175, 200, 250) set an explicit scale percentage.
 	WidgetScale int `json:"widgetScale,omitempty"`
+
+	// TelemetryOptOut disables anonymous startup usage pings when true.
+	TelemetryOptOut bool `json:"telemetryOptOut,omitempty"`
+	// TelemetryPingsSent tracks how many anonymous startup usage pings have been
+	// successfully delivered by this installation (capped at 5).
+	TelemetryPingsSent int `json:"telemetryPingsSent,omitempty"`
 }
 
 // DisplayFields controls which elements are visible on each city panel.

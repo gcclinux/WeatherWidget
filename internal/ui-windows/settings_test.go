@@ -49,6 +49,9 @@ func TestBuildBundledHTML(t *testing.T) {
 	if !strings.Contains(html, "clearTestResult") {
 		t.Error("expected clearTestResult helper in bundled HTML")
 	}
+	if !strings.Contains(html, "chk-telemetry-optout") {
+		t.Error("expected chk-telemetry-optout in bundled HTML")
+	}
 }
 
 func TestSettingsTranslationsAndFlagsExistForEveryLocale(t *testing.T) {
@@ -92,6 +95,7 @@ func TestSaveSettingsPersistsFieldsAndRejectsZeroInterval(t *testing.T) {
 	if err := service.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
+	cfg.TelemetryPingsSent = 3
 	ws := weather.NewWeatherService(nil)
 	sched := scheduler.NewRefreshScheduler(120*time.Minute, ws)
 	sched.Start()
@@ -117,6 +121,8 @@ func TestSaveSettingsPersistsFieldsAndRejectsZeroInterval(t *testing.T) {
 		TickerO3:      true,
 	}
 	next.NoBackground = true
+	next.TelemetryOptOut = true
+	next.TelemetryPingsSent = 0
 	next.Locale = "de-DE"
 	m.preview = &config.Config{NoBackground: true}
 	if err := m.saveSettings(&next); err != nil {
@@ -129,7 +135,7 @@ func TestSaveSettingsPersistsFieldsAndRejectsZeroInterval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.RefreshInterval != 120 || stored.GetDisplayFields().ShowWind || !reflect.DeepEqual(stored.PollutionFields, next.PollutionFields) || !stored.NoBackground || m.lm.ActiveLocale() != "de-DE" {
+	if stored.RefreshInterval != 120 || stored.GetDisplayFields().ShowWind || !reflect.DeepEqual(stored.PollutionFields, next.PollutionFields) || !stored.NoBackground || !stored.TelemetryOptOut || stored.TelemetryPingsSent != 3 || m.lm.ActiveLocale() != "de-DE" {
 		t.Fatalf("settings were not applied and persisted: %+v", stored)
 	}
 	bad := next

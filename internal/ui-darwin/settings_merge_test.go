@@ -246,3 +246,31 @@ func TestMergeSettingsJSON_NoBackgroundAndCornerPosition(t *testing.T) {
 		t.Errorf("custom coordinates mismatch: got (%v, %v), want (450, 250)", out2.CustomX, out2.CustomY)
 	}
 }
+
+func TestMergeSettingsJSON_TelemetryOptOutAndPreservesPingsSent(t *testing.T) {
+	base := config.DefaultConfig()
+	base.TelemetryOptOut = false
+	base.TelemetryPingsSent = 4
+
+	out1, err := mergeSettingsJSON(base, []byte(`{"telemetryOptOut": 1, "telemetryPingsSent": 0}`))
+	if err != nil {
+		t.Fatalf("mergeSettingsJSON returned error: %v", err)
+	}
+	if !out1.TelemetryOptOut {
+		t.Errorf("telemetryOptOut = false, want true")
+	}
+	if out1.TelemetryPingsSent != 4 {
+		t.Errorf("telemetryPingsSent = %d, want 4 (preserved from base)", out1.TelemetryPingsSent)
+	}
+
+	out2, err := mergeSettingsJSON(out1, []byte(`{"telemetryOptOut": false}`))
+	if err != nil {
+		t.Fatalf("mergeSettingsJSON returned error: %v", err)
+	}
+	if out2.TelemetryOptOut {
+		t.Errorf("telemetryOptOut = true, want false")
+	}
+	if out2.TelemetryPingsSent != 4 {
+		t.Errorf("telemetryPingsSent = %d, want 4", out2.TelemetryPingsSent)
+	}
+}

@@ -3,6 +3,7 @@ package remoteapi
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -933,6 +934,131 @@ func TestFetchWeather_OWM_NoPollution(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	assertNoPollution(t, data)
+}
+
+func TestFetchWeather_OWM_ExtendedMetrics(t *testing.T) {
+	city := config.CityConfig{Name: "New York", Region: "US", Timezone: "America/New_York"}
+
+	t.Run("full response with rain 1h, clouds, visibility, sunrise, sunset", func(t *testing.T) {
+		raw := `{
+			"name": "New York",
+			"timezone": -18000,
+			"visibility": 8500,
+			"main": {"temp": 12.6, "feels_like": 11.2, "humidity": 82, "pressure": 1009},
+			"wind": {"speed": 4.5, "deg": 210, "gust": 7.0},
+			"clouds": {"all": 75},
+			"rain": {"1h": 2.5},
+			"weather": [{"id": 501, "description": "moderate rain"}],
+			"sys": {"sunrise": 1704110400, "sunset": 1704142800}
+		}`
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(raw))
+		}))
+		defer srv.Close()
+
+		adapter := NewRemoteAPIAdapter("openweathermap", "free-key")
+		adapter.BaseURL = srv.URL
+
+		data, err := adapter.FetchWeather(context.Background(), city)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if data.Sunrise != 1704110400 {
+			t.Errorf("Sunrise = %d, want 1704110400", data.Sunrise)
+		}
+		if data.Sunset != 1704142800 {
+			t.Errorf("Sunset = %d, want 1704142800", data.Sunset)
+		}
+		if data.Clouds != 75 {
+			t.Errorf("Clouds = %d, want 75", data.Clouds)
+		}
+		if data.Visibility != 8500 {
+			t.Errorf("Visibility = %v, want 8500", data.Visibility)
+		}
+		if data.PrecipRate == nil || math.Abs(*data.PrecipRate-2.5) > 1e-9 {
+			t.Fatalf("PrecipRate = %v, want 2.5", data.PrecipRate)
+		}
+
+		if got := weather.SunriseDisplay(data.Sunrise, city.Timezone, nil).Value; got != "07:00" {
+			t.Errorf("SunriseDisplay = %q, want %q", got, "07:00")
+		}
+		if got := weather.SunsetDisplay(data.Sunset, city.Timezone, nil).Value; got != "16:00" {
+			t.Errorf("SunsetDisplay = %q, want %q", got, "16:00")
+		}
+		if got := weather.CloudsDisplay(data.Clouds, nil).Value; got != "75%" {
+			t.Errorf("CloudsDisplay = %q, want %q", got, "75%")
+		}
+		if got := weather.VisibilityDisplay(data.Visibility, nil).Value; got != "8.5 km" {
+			t.Errorf("VisibilityDisplay = %q, want %q", got, "8.5 km")
+		}
+		if got := weather.PrecipRateDisplay(*data.PrecipRate, nil).Value; got != "2.5 mm/h" {
+			t.Errorf("PrecipRateDisplay = %q, want %q", got, "2.5 mm/h")
+		}
+	})
+
+	cases := []struct {
+		name     string
+		body     string
+		wantRate *float64
+	}{
+		{
+			name:     "snow 1h only",
+			body:     `{"main":{"temp":0},"weather":[{"id":601,"description":"snow"}],"snow":{"1h":1.2}}`,
+			wantRate: floatPtr(1.2),
+		},
+		{
+			name:     "combined rain and snow 1h",
+			body:     `{"main":{"temp":1},"weather":[{"id":616,"description":"rain and snow"}],"rain":{"1h":1.2},"snow":{"1h":0.8}}`,
+			wantRate: floatPtr(2.0),
+		},
+		{
+			name:     "rain 3h fallback",
+			body:     `{"main":{"temp":15},"weather":[{"id":500,"description":"light rain"}],"rain":{"3h":4.5}}`,
+			wantRate: floatPtr(1.5),
+		},
+		{
+			name:     "1h takes precedence over 3h",
+			body:     `{"main":{"temp":15},"weather":[{"id":500,"description":"light rain"}],"rain":{"1h":2.1,"3h":9.0}}`,
+			wantRate: floatPtr(2.1),
+		},
+		{
+			name:     "dry minimal response without extended fields",
+			body:     `{"main":{"temp":20},"weather":[{"id":800,"description":"clear sky"}]}`,
+			wantRate: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+
+			adapter := NewRemoteAPIAdapter("openweathermap", "free-key")
+			adapter.BaseURL = srv.URL
+
+			data, err := adapter.FetchWeather(context.Background(), city)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if tc.wantRate == nil {
+				if data.PrecipRate != nil {
+					t.Errorf("PrecipRate = %v, want nil", *data.PrecipRate)
+				}
+				if data.Clouds != 0 || data.Visibility != 0 || data.Sunrise != 0 || data.Sunset != 0 {
+					t.Errorf("expected zero defaults for omitted fields, got clouds=%d vis=%v sunrise=%d sunset=%d",
+						data.Clouds, data.Visibility, data.Sunrise, data.Sunset)
+				}
+			} else if data.PrecipRate == nil || math.Abs(*data.PrecipRate-*tc.wantRate) > 1e-9 {
+				t.Errorf("PrecipRate = %v, want %v", data.PrecipRate, *tc.wantRate)
+			}
+		})
+	}
 }
 
 func TestFetchWeather_WU_NoPollution(t *testing.T) {

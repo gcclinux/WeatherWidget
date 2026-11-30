@@ -239,11 +239,18 @@ func (r *RemoteAPIAdapter) TestConnection(ctx context.Context) error {
 
 // --- OpenWeatherMap implementation ---
 
+// owmPrecip represents OpenWeatherMap precipitation volume objects ("rain" or "snow").
+type owmPrecip struct {
+	OneHour   *float64 `json:"1h"` // mm in the last 1 hour (mm/h)
+	ThreeHour *float64 `json:"3h"` // mm in the last 3 hours
+}
+
 // owmResponse represents the relevant fields from the OpenWeatherMap current weather API.
 type owmResponse struct {
-	Name     string `json:"name"`
-	Timezone int    `json:"timezone"` // offset in seconds from UTC
-	Main     struct {
+	Name       string  `json:"name"`
+	Timezone   int     `json:"timezone"`   // offset in seconds from UTC
+	Visibility float64 `json:"visibility"` // visibility in meters
+	Main       struct {
 		Temp      float64 `json:"temp"`
 		FeelsLike float64 `json:"feels_like"`
 		Humidity  int     `json:"humidity"`
@@ -255,13 +262,46 @@ type owmResponse struct {
 		Deg   int     `json:"deg"`   // degrees
 		Gust  float64 `json:"gust"`  // m/s; optional
 	} `json:"wind"`
+	Clouds struct {
+		All int `json:"all"` // cloudiness %
+	} `json:"clouds"`
+	Rain    *owmPrecip `json:"rain"`
+	Snow    *owmPrecip `json:"snow"`
 	Weather []struct {
 		ID          int    `json:"id"`
 		Description string `json:"description"`
 	} `json:"weather"`
+	Sys struct {
+		Sunrise int64 `json:"sunrise"` // Unix UTC timestamp
+		Sunset  int64 `json:"sunset"`  // Unix UTC timestamp
+	} `json:"sys"`
 	Uvi     float64     `json:"uvi"` // UV index (not in standard current endpoint, but present in One Call)
 	Cod     interface{} `json:"cod"` // can be int or string
 	Message string      `json:"message"`
+}
+
+// owmPrecipRate derives total precipitation rate in mm/h from OWM rain/snow
+// objects, preferring 1h volume and falling back to 3h/3. Returns nil if neither
+// is present.
+func owmPrecipRate(rain, snow *owmPrecip) *float64 {
+	var total float64
+	hasRate := false
+	for _, p := range []*owmPrecip{rain, snow} {
+		if p == nil {
+			continue
+		}
+		if p.OneHour != nil {
+			total += *p.OneHour
+			hasRate = true
+		} else if p.ThreeHour != nil {
+			total += *p.ThreeHour / 3.0
+			hasRate = true
+		}
+	}
+	if !hasRate {
+		return nil
+	}
+	return floatPtr(total)
 }
 
 func (r *RemoteAPIAdapter) fetchOWM(ctx context.Context, city config.CityConfig) (*weather.WeatherData, error) {
@@ -346,6 +386,11 @@ func (r *RemoteAPIAdapter) fetchOWM(ctx context.Context, city config.CityConfig)
 		Pressure:      owm.Main.Pressure,
 		UVIndex:       owm.Uvi,
 		FeelsLike:     floatPtr(owm.Main.FeelsLike),
+		Clouds:        owm.Clouds.All,
+		Visibility:    owm.Visibility,
+		Sunrise:       owm.Sys.Sunrise,
+		Sunset:        owm.Sys.Sunset,
+		PrecipRate:    owmPrecipRate(owm.Rain, owm.Snow),
 	}, nil
 }
 

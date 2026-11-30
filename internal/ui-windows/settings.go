@@ -454,6 +454,9 @@ func (m *Manager) saveSettings(cfg *config.Config) error {
 	m.mu.Lock()
 	old := m.cfg
 	m.mu.Unlock()
+	if old != nil && old.TelemetryPingsSent > cfg.TelemetryPingsSent {
+		cfg.TelemetryPingsSent = old.TelemetryPingsSent
+	}
 	providerChanged := old.DataSource != cfg.DataSource || !reflect.DeepEqual(old.APIConfig, cfg.APIConfig)
 	var newProvider weather.WeatherProvider
 	if providerChanged {

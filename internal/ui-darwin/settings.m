@@ -238,6 +238,7 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
 @property (nonatomic, strong) NSTextField   *opacityLabel;
 @property (nonatomic, strong) NSButton      *noBgCheck;
 @property (nonatomic, strong) NSButton      *autostartCheck;
+@property (nonatomic, strong) NSButton      *telemetryOptOutCheck;
 @property (nonatomic, strong) NSButton      *iconThemeNew;
 @property (nonatomic, strong) NSButton      *iconThemeOriginal;
 @property (nonatomic, strong) NSPopUpButton *cornerPosPop;
@@ -1965,7 +1966,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     NSTabViewItem *item = [[NSTabViewItem alloc] initWithIdentifier:@"about"];
     item.label = [self L:@"settings.tab.about" fallback:@"About"];
 
-    CGFloat docH = 560;
+    CGFloat docH = 660;
     WWSettingsController *weakSelf = self;
     NSScrollView *scroll = [self scrollableWithDocumentHeight:docH buildBlock:^(NSView *doc) {
         WWSettingsController *s = weakSelf;
@@ -2012,6 +2013,35 @@ static NSImage *wwEyeImage(BOOL slash) {
         sep2.boxType = NSBoxSeparator;
         [doc addSubview:sep2];
         [sep2 release];
+        y -= 24;
+
+        // Anonymous telemetry opt-out section.
+        NSTextField *teleTitle = [NSTextField labelWithString:[s L:@"settings.about.telemetry.title" fallback:@"Anonymous Telemetry"]];
+        teleTitle.font = [NSFont boldSystemFontOfSize:13];
+        teleTitle.frame = NSMakeRect(16, y, 524, 18);
+        [doc addSubview:teleTitle];
+        y -= 24;
+
+        s.telemetryOptOutCheck = [NSButton checkboxWithTitle:[s L:@"settings.about.telemetry.optOut" fallback:@"Opt out of anonymous usage telemetry"]
+            target:nil action:nil];
+        s.telemetryOptOutCheck.frame = NSMakeRect(16, y, 524, 20);
+        s.telemetryOptOutCheck.state = [s boolFor:s.cfg key:@"telemetryOptOut" defaultVal:NO]
+            ? NSControlStateValueOn : NSControlStateValueOff;
+        [doc addSubview:s.telemetryOptOutCheck];
+        y -= 104;
+
+        NSTextField *teleDesc = [NSTextField wrappingLabelWithString:[s L:@"settings.about.telemetry.description" fallback:@"To help guide future updates and platform support, this app sends a maximum of 5 anonymous usage pings per installation. The payload strictly contains non-identifying app metadata (app_version, app_os, app_style, app_mode, and app_start)—no IP addresses, device IDs, or personal data are ever collected or stored. You can opt out completely at any time via this setting."]];
+        teleDesc.font = [NSFont systemFontOfSize:11.5];
+        teleDesc.textColor = [NSColor secondaryLabelColor];
+        teleDesc.frame = NSMakeRect(16, y, 524, 96);
+        [doc addSubview:teleDesc];
+        y -= 16;
+
+        // Divider.
+        NSBox *sep3 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 524, 1)];
+        sep3.boxType = NSBoxSeparator;
+        [doc addSubview:sep3];
+        [sep3 release];
         y -= 28;
 
         // Single horizontal row of clickable links matching Windows and GTK:
@@ -2270,6 +2300,10 @@ static NSImage *wwEyeImage(BOOL slash) {
 
     // ── Autostart ──
     _autostartCheck.state = settingsAutostartGetCB() ? NSControlStateValueOn : NSControlStateValueOff;
+
+    // ── Telemetry opt-out ──
+    BOOL teleOptOut = [self boolFor:cfg key:@"telemetryOptOut" defaultVal:NO];
+    _telemetryOptOutCheck.state = teleOptOut ? NSControlStateValueOn : NSControlStateValueOff;
 }
 
 // ── Config save ─────────────────────────────────────────────────────────────
@@ -2395,6 +2429,9 @@ static NSImage *wwEyeImage(BOOL slash) {
 
     // ── No-background ──
     cfg[@"noBackground"] = @(_noBgCheck.state == NSControlStateValueOn);
+
+    // ── Telemetry opt-out ──
+    cfg[@"telemetryOptOut"] = jbool(_telemetryOptOutCheck.state == NSControlStateValueOn);
 
     // ── Icon theme ──
     cfg[@"iconTheme"] = _iconThemeOriginal.state == NSControlStateValueOn ? @"original" : @"new";
@@ -2543,6 +2580,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     [_tfFeedAlert release]; [_tfFeedToday release]; [_tfFeedPrecip release]; [_tfFeedTomorrow release]; [_tfFeedTips release];
     [_tfAQI release]; [_tfPM25 release]; [_tfPM10 release]; [_tfO3 release]; [_tfNO2 release]; [_tfSO2 release]; [_tfCO release]; [_tfNO release]; [_tfNH3 release];
     [_autostartCheck release];
+    [_telemetryOptOutCheck release];
     [super dealloc];
 }
 

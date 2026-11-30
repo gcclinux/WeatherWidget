@@ -410,13 +410,27 @@
 
           <div class="setting-row" style="margin-top: 24px;">
             <div class="setting-info">
-              <label class="setting-label">Start with Windows</label>
-              <span class="setting-hint">Automatically launch WeatherWidget on user logon</span>
+              <label class="setting-label" id="about-autostart-label">Start with Windows</label>
+              <span class="setting-hint" id="about-autostart-hint">Automatically launch WeatherWidget on user logon</span>
             </div>
             <label class="switch">
               <input type="checkbox" id="chk-autostart">
               <span class="slider"></span>
             </label>
+          </div>
+
+          <div class="about-telemetry-box">
+            <div class="setting-row about-telemetry-row">
+              <div class="setting-info">
+                <div class="about-telemetry-title" id="about-telemetry-title">Anonymous Telemetry</div>
+                <label class="setting-label" for="chk-telemetry-optout" id="about-telemetry-optout-label">Opt out of anonymous usage telemetry</label>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chk-telemetry-optout">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <p class="setting-hint about-telemetry-desc" id="about-telemetry-desc">To help guide future updates and platform support, this app sends a maximum of 5 anonymous usage pings per installation. The payload strictly contains non-identifying app metadata (app_version, app_os, app_style, app_mode, and app_start)—no IP addresses, device IDs, or personal data are ever collected or stored. You can opt out completely at any time via this setting.</p>
           </div>
 
           <div class="about-links" style="margin-top: 20px;">

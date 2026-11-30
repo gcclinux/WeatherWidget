@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"weatherwidget/internal/telemetry"
 	uidarwin "weatherwidget/internal/ui-darwin"
 )
 
@@ -39,6 +40,8 @@ func main() {
 			log.Printf("failed to open debug log: %v", err)
 		}
 	}
+
+	telemetry.SetAppVersion(version)
 
 	// Run the native AppKit UI.  This function does not return until the
 	// application quits (it enters the Cocoa event loop internally).

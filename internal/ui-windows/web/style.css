@@ -521,6 +521,34 @@ input:checked + .slider:before {
   gap: 10px;
 }
 
+.about-telemetry-box {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.about-telemetry-row {
+  border-bottom: none;
+  padding: 0;
+}
+
+.about-telemetry-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
+.about-telemetry-desc {
+  margin: 10px 0 0 0;
+  line-height: 1.5;
+  display: block;
+}
+
 .about-link {
   color: var(--accent);
   text-decoration: none;

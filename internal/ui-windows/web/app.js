@@ -161,8 +161,11 @@ const translationTargets = {
   '#row-refresh-interval .setting-hint': 'settings.interval.subtitle',
   '#tab-about .pane-title': 'settings.tab.about',
   '#tab-about .pane-desc': 'settings.about.description',
-  '#tab-about .setting-label': 'settings.startup.autostart',
-  '#tab-about .setting-hint': 'settings.startup.subtitle',
+  '#about-autostart-label': 'settings.startup.autostart',
+  '#about-autostart-hint': 'settings.startup.subtitle',
+  '#about-telemetry-title': 'settings.about.telemetry.title',
+  '#about-telemetry-optout-label': 'settings.about.telemetry.optOut',
+  '#about-telemetry-desc': 'settings.about.telemetry.description',
   '#link-about-website': 'settings.windows.website',
   '#link-about-manual': 'settings.windows.manual',
   '#link-about-environmental': 'settings.windows.environmental',
@@ -289,6 +292,7 @@ function populateUI(cfg) {
   el('slider-opacity').value = cfg.opacity || 100;
   updateOpacityHint();
   el('chk-no-bg').checked = !!cfg.noBackground;
+  el('chk-telemetry-optout').checked = !!cfg.telemetryOptOut;
   el('sel-temp-unit').value = cfg.temperatureUnit || 'celsius';
   el('sel-wind-unit').value = cfg.windSpeedUnit || 'kmh';
   el('sel-corner').value = cfg.cornerPosition || 'top-right';
@@ -597,6 +601,7 @@ function collectConfigFromUI() {
   cfg.viewMode = el('sel-view-mode').value;
   cfg.opacity = Number(el('slider-opacity').value);
   cfg.noBackground = el('chk-no-bg').checked;
+  cfg.telemetryOptOut = el('chk-telemetry-optout').checked;
   cfg.temperatureUnit = el('sel-temp-unit').value;
   cfg.windSpeedUnit = el('sel-wind-unit').value;
   cfg.cornerPosition = el('sel-corner').value;

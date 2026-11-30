@@ -231,6 +231,8 @@ func (m *manager) settingsStrings() map[string]string {
 		"settings.fontSize.tempIcon", "settings.fontSize.conditions",
 		// About tab
 		"settings.about.appName", "settings.about.version", "settings.about.description",
+		"settings.about.telemetry.title", "settings.about.telemetry.optOut",
+		"settings.about.telemetry.description",
 		"settings.about.websiteLabel", "settings.about.manualLabel",
 		"settings.about.airIndexLabel",
 		"settings.windows.website", "settings.windows.manual",
@@ -299,6 +301,7 @@ func mergeSettingsJSON(base *config.Config, data []byte) (*config.Config, error)
 		out.Opacity = n
 	}
 	jsonSetBool(m, "noBackground", &out.NoBackground)
+	jsonSetBool(m, "telemetryOptOut", &out.TelemetryOptOut)
 	if n, ok := jsonInt(m["monitorIndex"]); ok {
 		out.MonitorIndex = n
 	}

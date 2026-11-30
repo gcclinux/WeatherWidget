@@ -21,6 +21,7 @@ import (
 	"weatherwidget/internal/i18n"
 	"weatherwidget/internal/power"
 	"weatherwidget/internal/scheduler"
+	"weatherwidget/internal/telemetry"
 	"weatherwidget/internal/weather"
 	"weatherwidget/internal/weather/remoteapi"
 )
@@ -207,6 +208,7 @@ func (m *manager) start(openSettings bool) error {
 		log.Printf("weather error for %s: %v", city, err)
 	})
 	m.sched.Start()
+	go m.sendStartupTelemetry()
 
 	if openSettings {
 		m.openSettings()
@@ -743,6 +745,9 @@ func (m *manager) onSettingsSave(newCfg *config.Config) error {
 	}
 
 	oldCfg := m.cfg
+	if oldCfg != nil && oldCfg.TelemetryPingsSent > newCfg.TelemetryPingsSent {
+		newCfg.TelemetryPingsSent = oldCfg.TelemetryPingsSent
+	}
 	providerChanged := oldCfg.DataSource != newCfg.DataSource || providerConfigChanged(oldCfg, newCfg)
 
 	if providerChanged && newCfg.HasLicense() {
@@ -839,4 +844,34 @@ func providerConfigChanged(old, new *config.Config) bool {
 	}
 	return old.APIConfig.Provider != new.APIConfig.Provider ||
 		old.APIConfig.APIKey != new.APIConfig.APIKey
+}
+
+func (m *manager) sendStartupTelemetry() {
+	if m.cfg == nil {
+		return
+	}
+	cfgCopy := *m.cfg
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	client := telemetry.NewClient()
+	_, err := client.SendStartupPing(ctx, &cfgCopy, "", func(newCount int) {
+		runOnUI(func() {
+			if m.cfg == nil {
+				return
+			}
+			if m.cfg.TelemetryPingsSent < newCount {
+				m.cfg.TelemetryPingsSent = newCount
+			}
+			if m.cfgSvc != nil {
+				if saveErr := m.cfgSvc.Save(m.cfg); saveErr != nil {
+					log.Printf("weatherwidget-gtk: failed to persist telemetry ping count: %v", saveErr)
+				}
+			}
+		})
+	})
+	if err != nil {
+		log.Printf("weatherwidget-gtk: startup telemetry ping skipped/failed: %v", err)
+	}
 }

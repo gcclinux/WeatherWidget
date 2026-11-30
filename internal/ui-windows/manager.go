@@ -3,6 +3,7 @@
 package uiwindows
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"runtime"
@@ -15,6 +16,7 @@ import (
 	"weatherwidget/internal/i18n"
 	"weatherwidget/internal/power"
 	"weatherwidget/internal/scheduler"
+	"weatherwidget/internal/telemetry"
 	"weatherwidget/internal/weather"
 	"weatherwidget/internal/weather/remoteapi"
 )
@@ -183,6 +185,7 @@ func Run(appDataDir string, openSettings bool) error {
 	})
 	m.sched.Start()
 	defer m.sched.Stop()
+	go m.sendStartupTelemetry()
 
 	// 7. Initialize power resume listener to immediately refresh when waking from sleep.
 	resumeCh := power.ResumeNotifier()
@@ -494,4 +497,43 @@ func (m *Manager) shutdown() {
 	}
 
 	procPostQuitMessage.Call(0)
+}
+
+func (m *Manager) sendStartupTelemetry() {
+	m.mu.Lock()
+	if m.cfg == nil {
+		m.mu.Unlock()
+		return
+	}
+	cfgCopy := *m.cfg
+	m.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	client := telemetry.NewClient()
+	_, err := client.SendStartupPing(ctx, &cfgCopy, "", func(newCount int) {
+		m.saveMu.Lock()
+		defer m.saveMu.Unlock()
+
+		m.mu.Lock()
+		if m.cfg == nil {
+			m.mu.Unlock()
+			return
+		}
+		if m.cfg.TelemetryPingsSent < newCount {
+			m.cfg.TelemetryPingsSent = newCount
+		}
+		toSave := *m.cfg
+		m.mu.Unlock()
+
+		if m.cfgSvc != nil {
+			if saveErr := m.cfgSvc.Save(&toSave); saveErr != nil {
+				log.Printf("uiwindows: failed to persist telemetry ping count: %v", saveErr)
+			}
+		}
+	})
+	if err != nil {
+		log.Printf("uiwindows: startup telemetry ping skipped/failed: %v", err)
+	}
 }
