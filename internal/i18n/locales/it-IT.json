@@ -140,7 +140,7 @@
   "settings.about.knownIssue": "⚠ Problema noto nella versione 1.0.6: la posizione persistente del pacchetto snapcraft non funziona, dovrebbe essere risolto nella nuova versione.",
   "settings.about.manualLabel": "Manuale:",
   "settings.about.previewLabel": "Anteprima",
-  "settings.about.telemetry.description": "Per orientare i futuri aggiornamenti e il supporto delle piattaforme, questa app invia un massimo di 5 ping anonimi di utilizzo per installazione. I dati inviati contengono esclusivamente metadati non identificativi dell'app (app_version, app_os, app_style, app_mode e app_start): nessun indirizzo IP, ID dispositivo o dato personale viene mai raccolto o memorizzato. Puoi disattivarla completamente in qualsiasi momento tramite questa impostazione.",
+  "settings.about.telemetry.description": "Invia fino a 5 ping anonimi per installazione per guidare gli aggiornamenti (app_version, app_os, app_style, app_mode, app_start). Nessun indirizzo IP, ID dispositivo o dato personale viene raccolto. Disattivabile in qualsiasi momento.",
   "settings.about.telemetry.optOut": "Disattiva la telemetria anonima sull'utilizzo",
   "settings.about.telemetry.title": "Telemetria anonima",
   "settings.about.version": "**Versione:** 2.3.5",

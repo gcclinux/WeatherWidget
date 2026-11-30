@@ -140,7 +140,7 @@
   "settings.about.knownIssue": "⚠ Version 1.0.6 bekanntes Problem: Persistente Position im Snapcraft-Paket funktioniert nicht, wird voraussichtlich in einer neuen Version behoben.",
   "settings.about.manualLabel": "Handbuch:",
   "settings.about.previewLabel": "Vorschau",
-  "settings.about.telemetry.description": "Um zukünftige Updates und die Plattformunterstützung zu verbessern, sendet diese App maximal 5 anonyme Nutzungsmeldungen pro Installation. Die Daten enthalten ausschließlich nicht-identifizierende App-Metadaten (app_version, app_os, app_style, app_mode und app_start) — es werden niemals IP-Adressen, Geräte-IDs oder personenbezogene Daten erhoben oder gespeichert. Sie können dies jederzeit über diese Einstellung vollständig deaktivieren.",
+  "settings.about.telemetry.description": "Sendet bis zu 5 anonyme Meldungen pro Installation zur Verbesserung von Updates (app_version, app_os, app_style, app_mode, app_start). Keine IP-Adressen, Geräte-IDs oder personenbezogenen Daten. Jederzeit deaktivierbar.",
   "settings.about.telemetry.optOut": "Anonyme Nutzungstelemetrie deaktivieren",
   "settings.about.telemetry.title": "Anonyme Telemetrie",
   "settings.about.version": "**Version:** 2.3.5",

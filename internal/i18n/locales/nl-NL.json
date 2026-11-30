@@ -140,7 +140,7 @@
   "settings.about.knownIssue": "⚠ Bekend probleem in versie 1.0.6: persistente positie van het snapcraft-pakket werkt niet, verwacht te worden opgelost in een nieuwe versie.",
   "settings.about.manualLabel": "Handleiding:",
   "settings.about.previewLabel": "Voorbeeld",
-  "settings.about.telemetry.description": "Om toekomstige updates en platformondersteuning te verbeteren, verzendt deze app maximaal 5 anonieme gebruiksmeldingen per installatie. De gegevens bevatten uitsluitend niet-identificeerbare app-metadata (app_version, app_os, app_style, app_mode en app_start)—er worden nooit IP-adressen, apparaat-ID's of persoonlijke gegevens verzameld of opgeslagen. U kunt dit op elk moment volledig uitschakelen via deze instelling.",
+  "settings.about.telemetry.description": "Verzendt tot 5 anonieme meldingen per installatie om updates te verbeteren (app_version, app_os, app_style, app_mode, app_start). Geen IP-adressen, apparaat-ID's of persoonlijke gegevens. Altijd uitschakelbaar.",
   "settings.about.telemetry.optOut": "Anonieme gebruikstelemetrie uitschakelen",
   "settings.about.telemetry.title": "Anonieme telemetrie",
   "settings.about.version": "**Versie:** 2.3.5",

@@ -140,7 +140,7 @@
   "settings.about.knownIssue": "⚠ Version 1.0.6 known issue: snapcraft package persistent position not working, expected to be fixed in new version.",
   "settings.about.manualLabel": "Manual:",
   "settings.about.previewLabel": "Preview",
-  "settings.about.telemetry.description": "To help guide future updates and platform support, this app sends a maximum of 5 anonymous usage pings per installation. The payload strictly contains non-identifying app metadata (app_version, app_os, app_style, app_mode, and app_start)—no IP addresses, device IDs, or personal data are ever collected or stored. You can opt out completely at any time via this setting.",
+  "settings.about.telemetry.description": "Sends up to 5 anonymous pings per installation to guide updates (app_version, app_os, app_style, app_mode, app_start). No IP addresses, device IDs, or personal data are collected. Opt out anytime.",
   "settings.about.telemetry.optOut": "Opt out of anonymous usage telemetry",
   "settings.about.telemetry.title": "Anonymous Telemetry",
   "settings.about.version": "**Version:** 2.3.5",

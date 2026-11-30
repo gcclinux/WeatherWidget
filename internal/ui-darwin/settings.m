@@ -1966,7 +1966,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     NSTabViewItem *item = [[NSTabViewItem alloc] initWithIdentifier:@"about"];
     item.label = [self L:@"settings.tab.about" fallback:@"About"];
 
-    CGFloat docH = 660;
+    CGFloat docH = 624;
     WWSettingsController *weakSelf = self;
     NSScrollView *scroll = [self scrollableWithDocumentHeight:docH buildBlock:^(NSView *doc) {
         WWSettingsController *s = weakSelf;
@@ -2028,12 +2028,12 @@ static NSImage *wwEyeImage(BOOL slash) {
         s.telemetryOptOutCheck.state = [s boolFor:s.cfg key:@"telemetryOptOut" defaultVal:NO]
             ? NSControlStateValueOn : NSControlStateValueOff;
         [doc addSubview:s.telemetryOptOutCheck];
-        y -= 104;
+        y -= 72;
 
-        NSTextField *teleDesc = [NSTextField wrappingLabelWithString:[s L:@"settings.about.telemetry.description" fallback:@"To help guide future updates and platform support, this app sends a maximum of 5 anonymous usage pings per installation. The payload strictly contains non-identifying app metadata (app_version, app_os, app_style, app_mode, and app_start)—no IP addresses, device IDs, or personal data are ever collected or stored. You can opt out completely at any time via this setting."]];
+        NSTextField *teleDesc = [NSTextField wrappingLabelWithString:[s L:@"settings.about.telemetry.description" fallback:@"Sends up to 5 anonymous pings per installation to guide updates (app_version, app_os, app_style, app_mode, app_start). No IP addresses, device IDs, or personal data are collected. Opt out anytime."]];
         teleDesc.font = [NSFont systemFontOfSize:11.5];
         teleDesc.textColor = [NSColor secondaryLabelColor];
-        teleDesc.frame = NSMakeRect(16, y, 524, 96);
+        teleDesc.frame = NSMakeRect(16, y, 524, 64);
         [doc addSubview:teleDesc];
         y -= 16;
 

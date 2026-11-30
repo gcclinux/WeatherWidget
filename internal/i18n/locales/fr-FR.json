@@ -140,7 +140,7 @@
   "settings.about.knownIssue": "⚠ Problème connu de la version 1.0.6 : la position persistante du paquet snapcraft ne fonctionne pas, devrait être corrigé dans une nouvelle version.",
   "settings.about.manualLabel": "Manuel :",
   "settings.about.previewLabel": "Aperçu",
-  "settings.about.telemetry.description": "Pour orienter les futures mises à jour et la prise en charge des plateformes, cette application envoie au maximum 5 signaux d'utilisation anonymes par installation. Les données transmises contiennent uniquement des métadonnées non identifiantes de l'application (app_version, app_os, app_style, app_mode et app_start) — aucune adresse IP, aucun identifiant d'appareil ni aucune donnée personnelle n'est jamais collecté ou stocké. Vous pouvez la désactiver complètement à tout moment via ce paramètre.",
+  "settings.about.telemetry.description": "Envoie jusqu'à 5 signaux anonymes par installation pour orienter les mises à jour (app_version, app_os, app_style, app_mode, app_start). Aucune adresse IP, aucun ID d'appareil ni aucune donnée personnelle n'est collecté. Désactivable à tout moment.",
   "settings.about.telemetry.optOut": "Désactiver la télémétrie d'utilisation anonyme",
   "settings.about.telemetry.title": "Télémétrie anonyme",
   "settings.about.version": "**Version :** 2.3.5",

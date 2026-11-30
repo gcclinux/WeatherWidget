@@ -140,7 +140,7 @@
   "settings.about.knownIssue": "⚠ Znany problem w wersji 1.0.6: trwała pozycja w pakiecie snapcraft nie działa, oczekiwane naprawienie w nowej wersji.",
   "settings.about.manualLabel": "Instrukcja:",
   "settings.about.previewLabel": "Podgląd",
-  "settings.about.telemetry.description": "Aby wspierać przyszłe aktualizacje i obsługę platform, ta aplikacja wysyła maksymalnie 5 anonimowych zgłoszeń użycia na instalację. Przesyłane dane zawierają wyłącznie nieidentyfikujące metadane aplikacji (app_version, app_os, app_style, app_mode oraz app_start) — nigdy nie są gromadzone ani przechowywane adresy IP, identyfikatory urządzeń ani dane osobowe. Możesz całkowicie zrezygnować w dowolnym momencie za pomocą tego ustawienia.",
+  "settings.about.telemetry.description": "Wysyła do 5 anonimowych zgłoszeń na instalację, aby wspierać aktualizacje (app_version, app_os, app_style, app_mode, app_start). Bez adresów IP, ID urządzeń ani danych osobowych. Możesz zrezygnować w każdej chwili.",
   "settings.about.telemetry.optOut": "Wyłącz anonimową telemetrię użytkowania",
   "settings.about.telemetry.title": "Anonimowa telemetria",
   "settings.about.version": "**Wersja:** 2.3.5",

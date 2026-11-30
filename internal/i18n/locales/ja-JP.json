@@ -141,7 +141,7 @@
   "settings.about.knownIssue": "⚠ バージョン 1.0.6 の既知の問題: snapcraft パッケージで位置の永続化が機能しない場合があります。",
   "settings.about.manualLabel": "マニュアル:",
   "settings.about.previewLabel": "プレビュー",
-  "settings.about.telemetry.description": "今後のアップデートやプラットフォーム対応の改善に役立てるため、このアプリはインストールごとに最大5回の匿名利用通知を送信します。送信内容には個人を特定しないアプリメタデータ（app_version、app_os、app_style、app_mode、app_start）のみが含まれ、IPアドレス、デバイスID、個人データが収集・保存されることはありません。この設定からいつでも完全にオプトアウトできます。",
+  "settings.about.telemetry.description": "アップデート改善のため、インストールごとに最大5回の匿名通知を送信します（app_version、app_os、app_style、app_mode、app_start）。IPアドレス、デバイスID、個人データは収集しません。いつでも無効化できます。",
   "settings.about.telemetry.optOut": "匿名の利用状況テレメトリを無効にする",
   "settings.about.telemetry.title": "匿名テレメトリ",
   "settings.about.version": "**バージョン:** 2.3.5",
