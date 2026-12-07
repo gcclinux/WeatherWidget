@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -136,12 +137,19 @@ func showSettingsDialog(m *manager) {
 	appendScrolledPage(locationsBox, locationsLabel)
 
 	// --- Appearance tab ---
-	appearanceBox, opacityScale, noBgCheck, iconThemeCombo, getViewMode, getFontSizes, applyPlacement := buildAppearanceTab(m)
+	var refreshGridMetrics func()
+	appearanceBox, opacityScale, noBgCheck, iconThemeCombo, getViewMode, getFontSizes, applyPlacement := buildAppearanceTab(m, func() {
+		if refreshGridMetrics != nil {
+			refreshGridMetrics()
+		}
+	})
 	appearanceLabel, _ := gtk.LabelNew(m.t("settings.tab.appearance"))
 	appendScrolledPage(appearanceBox, appearanceLabel)
 
 	// --- Data Settings tab ---
-	widgetBox, getDisplayFields, getPollutionFields, getTempUnit, getWindUnit, unlockPollutionFn := buildWidgetTab(m)
+	widgetBox, getDisplayFields, getPollutionFields, getTempUnit, getWindUnit, unlockPollutionFn := buildWidgetTab(m, getViewMode, func(refresh func()) {
+		refreshGridMetrics = refresh
+	})
 	widgetLabel, _ := gtk.LabelNew(m.t("settings.tab.widget"))
 	appendScrolledPage(widgetBox, widgetLabel)
 
@@ -599,7 +607,7 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 }
 
 // buildAppearanceTab creates the Appearance settings tab.
-func buildAppearanceTab(m *manager) (*gtk.Box, *gtk.Scale, *gtk.CheckButton, *gtk.ComboBoxText, func() config.ViewMode, func() fontSizes, func(*config.Config)) {
+func buildAppearanceTab(m *manager, onViewModeChanged ...func()) (*gtk.Box, *gtk.Scale, *gtk.CheckButton, *gtk.ComboBoxText, func() config.ViewMode, func() fontSizes, func(*config.Config)) {
 	vbox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 8)
 	vbox.SetMarginTop(8)
 	vbox.SetMarginStart(4)
@@ -622,6 +630,9 @@ func buildAppearanceTab(m *manager) (*gtk.Box, *gtk.Scale, *gtk.CheckButton, *gt
 	viewModeRow.PackStart(enhancedRadio, false, false, 0)
 	viewModeRow.PackStart(simpleRadio, false, false, 0)
 	vbox.PackStart(viewModeRow, false, false, 0)
+	if len(onViewModeChanged) > 0 {
+		simpleRadio.Connect("toggled", onViewModeChanged[0])
+	}
 
 	viewModeSep, _ := gtk.SeparatorNew(gtk.ORIENTATION_HORIZONTAL)
 	vbox.PackStart(viewModeSep, false, false, 4)
@@ -1130,7 +1141,7 @@ type fontSizes struct {
 // re-enables the Pro-only Air Quality & Pollution controls once the config
 // becomes Pro (so the user doesn't have to reopen Settings after activating a
 // Pro key).
-func buildWidgetTab(m *manager) (*gtk.Box, func() *config.DisplayFields, func() *config.PollutionFields, func() config.TemperatureUnit, func() config.WindSpeedUnit, func()) {
+func buildWidgetTab(m *manager, getViewMode func() config.ViewMode, registerRefresh func(func())) (*gtk.Box, func() *config.DisplayFields, func() *config.PollutionFields, func() config.TemperatureUnit, func() config.WindSpeedUnit, func()) {
 	vbox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 12)
 	vbox.SetMarginTop(12)
 	vbox.SetMarginStart(8)
@@ -1171,7 +1182,13 @@ func buildWidgetTab(m *manager) (*gtk.Box, func() *config.DisplayFields, func() 
 	weatherMetricsTitle, _ := gtk.LabelNew("")
 	weatherMetricsTitle.SetMarkup("<b>" + glib.MarkupEscapeText(m.t("settings.display.weatherMetrics")) + "</b>")
 	weatherMetricsTitle.SetHAlign(gtk.ALIGN_START)
-	vbox.PackStart(weatherMetricsTitle, false, false, 0)
+	weatherMetricsHeading, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 12)
+	weatherMetricsHeading.PackStart(weatherMetricsTitle, false, false, 0)
+	gridMetricCount, _ := gtk.LabelNew("")
+	gridMetricCount.SetNoShowAll(true)
+	gridMetricCount.SetTooltipText(m.t("settings.gridMode.metricLimit"))
+	weatherMetricsHeading.PackStart(gridMetricCount, false, false, 0)
+	vbox.PackStart(weatherMetricsHeading, false, false, 0)
 
 	// 4-column grid of checkboxes matching the screenshot layout.
 	grid, _ := gtk.GridNew()
@@ -1253,13 +1270,63 @@ func buildWidgetTab(m *manager) (*gtk.Box, func() *config.DisplayFields, func() 
 		chkHumidity, chkWind, chkWindGust, chkDewPoint, chkPressure, chkUVIndex,
 		chkSunrise, chkSunset, chkClouds, chkVisibility, chkPrecipRate,
 	}
+	metricCSS, _ := gtk.CssProviderNew()
+	if err := metricCSS.LoadFromData(`
+		checkbutton.grid-metric { background-color: alpha(#38bdf8, 0.12); border: 1px solid alpha(#38bdf8, 0.35); border-radius: 4px; padding: 3px; }
+		checkbutton.grid-metric-overflow { border-color: #e5a900; }
+	`); err != nil {
+		log.Printf("settings: could not style grid metrics: %v", err)
+	}
+	metricLabels := []string{
+		m.t("settings.display.humidity"), m.t("settings.display.wind"),
+		m.t("settings.display.windGust"), m.t("settings.display.dewPoint"),
+		m.t("settings.display.pressure"), m.t("settings.display.uvIndex"),
+		m.t("settings.display.sunrise"), m.t("settings.display.sunset"),
+		m.t("settings.display.clouds"), m.t("settings.display.visibility"),
+		m.t("settings.display.precipRate"),
+	}
+	for _, c := range liveMetricChecks {
+		sc, _ := c.GetStyleContext()
+		sc.AddProvider(metricCSS, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+		sc.AddClass("grid-metric")
+	}
 	updateLiveMetricSensitivity := func() {
 		live := gridModeCombo.GetActiveID() == "live"
+		limited := live && getViewMode() == config.ViewModeEnhanced
+		count := 0
 		for _, c := range liveMetricChecks {
-			c.SetSensitive(live)
+			if c.GetActive() {
+				count++
+			}
+		}
+		gridMetricCount.SetText(fmt.Sprintf("%d / %d", count, maxMetricTiles))
+		gridMetricCount.SetVisible(limited)
+		selected := 0
+		for i, c := range liveMetricChecks {
+			if c.GetActive() {
+				selected++
+			}
+			overflow := limited && c.GetActive() && selected > maxMetricTiles
+			unavailable := limited && !c.GetActive() && count >= maxMetricTiles
+			c.SetSensitive(live && !unavailable)
+			sc, _ := c.GetStyleContext()
+			sc.RemoveClass("grid-metric-overflow")
+			c.SetLabel(metricLabels[i])
+			c.SetTooltipText("")
+			if overflow {
+				sc.AddClass("grid-metric-overflow")
+				c.SetLabel(metricLabels[i] + " !")
+				c.SetTooltipText(m.t("settings.gridMode.metricOverflow"))
+			} else if unavailable {
+				c.SetTooltipText(m.t("settings.gridMode.metricLimit"))
+			}
 		}
 	}
 	gridModeCombo.Connect("changed", updateLiveMetricSensitivity)
+	for _, c := range liveMetricChecks {
+		c.Connect("toggled", updateLiveMetricSensitivity)
+	}
+	registerRefresh(updateLiveMetricSensitivity)
 	updateLiveMetricSensitivity()
 
 	vbox.PackStart(grid, false, false, 0)

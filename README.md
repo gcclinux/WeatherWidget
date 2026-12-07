@@ -42,6 +42,12 @@ Locations require a city and country for Auto-Fill; the resulting timezone and
 coordinates are read-only. The Language tab lists the available translations
 with their flags and native names.
 
+In Data Settings, the tinted real-time metrics belong to the Enhanced view's
+six-tile grid. The counter shows how many are selected; deselect one to choose
+another when the grid is full. Existing selections beyond six are marked with
+`!` and remain saved, but are not displayed in the Enhanced grid. Simple view
+does not impose this limit.
+
 ## Screenshots
 
 **Linux Fog background**  

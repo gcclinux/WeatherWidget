@@ -17,6 +17,11 @@ const displayFields = {
   'df-sunrise': 'showSunrise', 'df-sunset': 'showSunset', 'df-clouds': 'showClouds',
   'df-visibility': 'showVisibility', 'df-precip-rate': 'showPrecipRate'
 };
+const gridMetricIds = [
+  'df-humidity', 'df-wind', 'df-gust', 'df-dew', 'df-pressure', 'df-uv',
+  'df-sunrise', 'df-sunset', 'df-clouds', 'df-visibility', 'df-precip-rate'
+];
+const gridMetricLimit = 6;
 const pollutionFields = {
   'pf-aqi': 'showAQI', 'pf-co': 'showCO', 'pf-no': 'showNO', 'pf-no2': 'showNO2',
   'pf-o3': 'showO3', 'pf-so2': 'showSO2', 'pf-nh3': 'showNH3',
@@ -180,7 +185,7 @@ async function applyLanguage(locale) {
     'error.settings.cityNameRequiredSearch', 'error.settings.regionRequiredEww', 'error.settings.apiKeyRequired',
     'error.settings.searchFailed', 'error.settings.saveFailed', 'error.settings.connectionFailed',
     'error.settings.autoStartFailed', 'settings.windows.autofillRequired', 'settings.windows.error', 'settings.windows.apply',
-    'settings.about.version'];
+    'settings.about.version', 'settings.gridMode.metricLimit', 'settings.gridMode.metricOverflow'];
   const values = await window.goGetTranslations(locale, keys);
   translations = values;
   document.documentElement.lang = locale;
@@ -216,6 +221,7 @@ async function applyLanguage(locale) {
     document.querySelector(selector).placeholder = t(key);
   });
   updateOpacityHint();
+  updateWeatherMetricsControls();
   renderCityList();
   updateLanguageSelection();
   Array.from(el('sel-monitor').options).forEach((option, i) => { option.textContent = format('settings.monitor.format', i + 1); });
@@ -256,12 +262,38 @@ function updatePollutionControls() {
 
 function updateWeatherMetricsControls() {
   const isLive = (el('sel-grid-mode')?.value || 'live') === 'live';
+  const limited = isLive && el('sel-view-mode').value !== 'simple';
   const controls = el('weather-metrics-controls');
   if (controls) {
     controls.disabled = !isLive;
   }
+  const checks = gridMetricIds.map(el);
+  const count = checks.filter(check => check.checked).length;
+  const badge = el('grid-metric-count');
+  badge.hidden = !limited;
+  badge.textContent = `${count} / ${gridMetricLimit}`;
+  badge.title = t('settings.gridMode.metricLimit');
+  badge.setAttribute('aria-label', `${t('settings.gridMode.metricLimit')} ${count} / ${gridMetricLimit}`);
+  let selected = 0;
+  checks.forEach(check => {
+    if (check.checked) selected++;
+    const overflow = limited && check.checked && selected > gridMetricLimit;
+    const unavailable = limited && !check.checked && count >= gridMetricLimit;
+    check.disabled = unavailable;
+    const label = check.parentElement;
+    label.classList.toggle('is-unavailable', unavailable);
+    label.classList.toggle('is-overflow', overflow);
+    label.title = overflow ? t('settings.gridMode.metricOverflow') : unavailable ? t('settings.gridMode.metricLimit') : '';
+    check.setAttribute('aria-description', label.title);
+  });
 }
 el('sel-grid-mode').addEventListener('change', updateWeatherMetricsControls);
+el('sel-view-mode').addEventListener('change', updateWeatherMetricsControls);
+gridMetricIds.forEach(id => {
+  const check = el(id);
+  check.parentElement.classList.add('grid-metric');
+  check.addEventListener('change', updateWeatherMetricsControls);
+});
 
 el('demo-banner-pro').addEventListener('click', () => {
   selectTab(document.querySelector('[data-tab="tab-api"]'));

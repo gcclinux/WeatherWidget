@@ -195,6 +195,8 @@
   "settings.forecastTomorrow.title": "Pronóstico de mañana",
   "settings.forecastTomorrow.uvMax": "Índice UV máximo",
   "settings.gridMode.live": "Clima en tiempo real",
+  "settings.gridMode.metricLimit": "La cuadrícula mejorada muestra hasta seis métricas seleccionadas. Deselecciona una para elegir otra.",
+  "settings.gridMode.metricOverflow": "Seleccionada, pero no se muestra en la cuadrícula mejorada.",
   "settings.gridMode.subtitle": "Elija si la cuadrícula de 6 paneles muestra el clima en tiempo real, el pronóstico de hoy o el de mañana.",
   "settings.gridMode.title": "Contenido de cuadrícula",
   "settings.gridMode.today": "Pronóstico de hoy",

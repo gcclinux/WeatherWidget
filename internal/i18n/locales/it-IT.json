@@ -195,6 +195,8 @@
   "settings.forecastTomorrow.title": "Previsioni di domani",
   "settings.forecastTomorrow.uvMax": "Indice UV massimo",
   "settings.gridMode.live": "Meteo in tempo reale",
+  "settings.gridMode.metricLimit": "La griglia avanzata mostra fino a sei valori selezionati. Deselezionane uno per sceglierne un altro.",
+  "settings.gridMode.metricOverflow": "Selezionato, ma non visualizzato nella griglia avanzata.",
   "settings.gridMode.subtitle": "Scegli se la griglia mostra il meteo in tempo reale, le previsioni di oggi o di domani.",
   "settings.gridMode.title": "Contenuto griglia",
   "settings.gridMode.today": "Previsioni di oggi",

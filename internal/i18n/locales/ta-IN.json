@@ -196,6 +196,8 @@
   "settings.forecastTomorrow.title": "நாளை வானிலை முன்னறிவிப்பு",
   "settings.forecastTomorrow.uvMax": "அதிகபட்ச UV குறியீடு",
   "settings.gridMode.live": "நிகழ்நேர வானிலை",
+  "settings.gridMode.metricLimit": "மேம்பட்ட கட்டத்தில் தேர்ந்தெடுத்த அதிகபட்சம் ஆறு அளவீடுகள் காட்டப்படும். வேறொன்றைத் தேர்ந்தெடுக்க ஒன்றின் தேர்வை நீக்கவும்.",
+  "settings.gridMode.metricOverflow": "தேர்ந்தெடுக்கப்பட்டுள்ளது, ஆனால் மேம்பட்ட கட்டத்தில் காட்டப்படவில்லை.",
   "settings.gridMode.subtitle": "6-கட்டம் நிகழ்நேர வானிலை, இன்றைய முன்னறிவிப்பு அல்லது நாளைய முன்னறிவிப்பைக் காட்ட வேண்டுமா என்பதைத் தேர்ந்தெடுக்கவும்.",
   "settings.gridMode.title": "கட்ட உள்ளடக்கம்",
   "settings.gridMode.today": "இன்றைய முன்னறிவிப்பு",

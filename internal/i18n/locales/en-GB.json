@@ -195,6 +195,8 @@
   "settings.forecastTomorrow.title": "Tomorrow's Forecast",
   "settings.forecastTomorrow.uvMax": "Peak UV Index",
   "settings.gridMode.live": "Real-Time Weather",
+  "settings.gridMode.metricLimit": "The enhanced grid displays up to six selected metrics. Deselect one to choose another.",
+  "settings.gridMode.metricOverflow": "Selected, but not displayed in the enhanced grid.",
   "settings.gridMode.subtitle": "Choose whether the 6-tile grid displays real-time weather, today's forecast, or tomorrow's forecast.",
   "settings.gridMode.title": "Grid Content",
   "settings.gridMode.today": "Today's Forecast",

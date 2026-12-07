@@ -195,6 +195,8 @@
   "settings.forecastTomorrow.title": "Prognoza na jutro",
   "settings.forecastTomorrow.uvMax": "Maksymalny indeks UV",
   "settings.gridMode.live": "Pogoda na żywo",
+  "settings.gridMode.metricLimit": "Rozszerzona siatka wyświetla maksymalnie sześć wybranych wartości. Odznacz jedną, aby wybrać inną.",
+  "settings.gridMode.metricOverflow": "Wybrana, ale niewyświetlana w rozszerzonej siatce.",
   "settings.gridMode.subtitle": "Wybierz, czy siatka 6 kafelków wyświetla pogodę w czasie rzeczywistym, prognozę na dziś czy na jutro.",
   "settings.gridMode.title": "Zawartość siatki",
   "settings.gridMode.today": "Prognoza na dziś",

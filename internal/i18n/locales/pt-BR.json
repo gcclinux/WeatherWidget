@@ -195,6 +195,8 @@
   "settings.forecastTomorrow.title": "Previsão para Amanhã",
   "settings.forecastTomorrow.uvMax": "Índice UV Máximo",
   "settings.gridMode.live": "Clima em Tempo Real",
+  "settings.gridMode.metricLimit": "A grade aprimorada exibe até seis métricas selecionadas. Desmarque uma para escolher outra.",
+  "settings.gridMode.metricOverflow": "Selecionada, mas não exibida na grade aprimorada.",
   "settings.gridMode.subtitle": "Escolha se a grade de 6 blocos exibe o clima em tempo real, a previsão de hoje ou a de amanhã.",
   "settings.gridMode.title": "Conteúdo da Grade",
   "settings.gridMode.today": "Previsão para Hoje",

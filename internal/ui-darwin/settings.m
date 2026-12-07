@@ -169,6 +169,7 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
 
 // Widget tab — grid content & display fields
 @property (nonatomic, strong) NSPopUpButton *gridModePop;
+@property (nonatomic, strong) NSTextField *gridMetricCount;
 @property (nonatomic, strong) NSButton *dfCity;
 @property (nonatomic, strong) NSButton *dfIcon;
 @property (nonatomic, strong) NSButton *dfTemp;
@@ -1414,6 +1415,10 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         // ── Weather Metrics ──
         [doc addSubview:[s label:[s L:@"settings.display.weatherMetrics" fallback:@"Weather Metrics"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
+        s.gridMetricCount = [s label:@"" frame:NSMakeRect(330, y, 90, 20) bold:YES];
+        s.gridMetricCount.textColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:1.0];
+        s.gridMetricCount.toolTip = [s L:@"settings.gridMode.metricLimit" fallback:@"The enhanced grid displays up to six selected metrics. Deselect one to choose another."];
+        [doc addSubview:s.gridMetricCount];
         y -= 26;
 
         CGFloat colW = 130, rowH = 26;
@@ -1445,6 +1450,15 @@ static NSImage *wwEyeImage(BOOL slash) {
                               s.dfWindGust, s.dfDewPoint, s.dfPressure, s.dfUVIndex,
                               s.dfSunrise, s.dfSunset, s.dfClouds, s.dfVisibility, s.dfPrecipRate]) {
             [doc addSubview:b];
+        }
+        for (NSButton *b in @[s.dfHumidity, s.dfWind, s.dfWindGust, s.dfDewPoint,
+                              s.dfPressure, s.dfUVIndex, s.dfSunrise, s.dfSunset,
+                              s.dfClouds, s.dfVisibility, s.dfPrecipRate]) {
+            b.target = s;
+            b.action = @selector(onGridModeChanged:);
+            b.wantsLayer = YES;
+            b.layer.cornerRadius = 4;
+            b.layer.backgroundColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:0.12].CGColor;
         }
         y -= 34;
 
@@ -1536,13 +1550,34 @@ static NSImage *wwEyeImage(BOOL slash) {
 
 - (void)onGridModeChanged:(id)sender {
     BOOL live = (self.gridModePop.indexOfSelectedItem == 0);
+    BOOL limited = live && self.viewSimple.state != NSControlStateValueOn;
     NSButton *liveMetrics[] = {
         self.dfHumidity, self.dfWind, self.dfWindGust, self.dfDewPoint,
         self.dfPressure, self.dfUVIndex, self.dfSunrise, self.dfSunset,
         self.dfClouds, self.dfVisibility, self.dfPrecipRate
     };
+    NSInteger count = 0;
     for (size_t i = 0; i < sizeof(liveMetrics)/sizeof(liveMetrics[0]); i++) {
-        if (liveMetrics[i]) liveMetrics[i].enabled = live;
+        if (liveMetrics[i].state == NSControlStateValueOn) count++;
+    }
+    self.gridMetricCount.hidden = !limited;
+    self.gridMetricCount.stringValue = [NSString stringWithFormat:@"%ld / 6", (long)count];
+    NSInteger selected = 0;
+    for (size_t i = 0; i < sizeof(liveMetrics)/sizeof(liveMetrics[0]); i++) {
+        NSButton *b = liveMetrics[i];
+        if (!b) continue;
+        BOOL checked = b.state == NSControlStateValueOn;
+        if (checked) selected++;
+        BOOL overflow = limited && checked && selected > 6;
+        BOOL unavailable = limited && !checked && count >= 6;
+        b.enabled = live && !unavailable;
+        NSString *title = b.title;
+        if ([title hasSuffix:@" !"]) title = [title substringToIndex:title.length - 2];
+        b.title = overflow ? [title stringByAppendingString:@" !"] : title;
+        b.layer.borderWidth = overflow ? 1 : 0;
+        b.layer.borderColor = [NSColor colorWithRed:0.9 green:0.65 blue:0 alpha:1].CGColor;
+        b.toolTip = overflow ? [self L:@"settings.gridMode.metricOverflow" fallback:@"Selected, but not displayed in the enhanced grid."] :
+            (unavailable ? [self L:@"settings.gridMode.metricLimit" fallback:@"The enhanced grid displays up to six selected metrics. Deselect one to choose another."] : nil);
     }
 }
 
@@ -1765,9 +1800,8 @@ static NSImage *wwEyeImage(BOOL slash) {
 // Radio buttons only auto-deselect their siblings when they share the same
 // target AND the same action selector within the same superview. Because
 // several groups live in the same tab view, each group needs its OWN selector
-// so AppKit keeps them independent. These handlers are otherwise no-ops —
-// buildUpdatedJSON reads each button's .state at save time.
-- (void)onViewModeRadio:(id)sender {}
+// so AppKit keeps them independent. buildUpdatedJSON reads their state at save time.
+- (void)onViewModeRadio:(id)sender { [self onGridModeChanged:sender]; }
 - (void)onTempUnitRadio:(id)sender {}
 - (void)onWindUnitRadio:(id)sender {}
 - (void)onIconThemeRadio:(id)sender {}
@@ -2140,7 +2174,6 @@ static NSImage *wwEyeImage(BOOL slash) {
     } else {
         [_gridModePop selectItemAtIndex:0];
     }
-    [self onGridModeChanged:nil];
 
     _dfCity.state       = [self boolFor:df key:@"showCity"       defaultVal:YES] ? NSControlStateValueOn : NSControlStateValueOff;
     _dfIcon.state       = [self boolFor:df key:@"showIcon"       defaultVal:YES] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -2247,6 +2280,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     } else {
         _viewEnhanced.state = NSControlStateValueOn;
     }
+    [self onGridModeChanged:nil];
 
     // ── Appearance: opacity ──
     NSNumber *opacity = cfg[@"opacity"];
@@ -2569,6 +2603,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     [_checkConnBtn release];
     [_demoBanner release];
     [_gridModePop release];
+    [_gridMetricCount release];
     [_dfCity release]; [_dfIcon release]; [_dfTemp release]; [_dfDesc release];
     [_dfHumidity release]; [_dfWind release]; [_dfTime release]; [_dfDate release];
     [_dfWindGust release]; [_dfDewPoint release]; [_dfPressure release]; [_dfUVIndex release];

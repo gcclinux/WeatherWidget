@@ -223,7 +223,10 @@
           </div>
 
           <fieldset id="weather-metrics-controls" class="weather-metrics-controls" aria-labelledby="weather-metrics-title">
-          <h3 id="weather-metrics-title" class="card-subtitle" style="margin-top: 16px;">Weather Metrics</h3>
+          <div class="weather-metrics-heading">
+            <h3 id="weather-metrics-title" class="card-subtitle">Weather Metrics</h3>
+            <span id="grid-metric-count" class="grid-metric-count" role="status" hidden></span>
+          </div>
           <div class="toggle-grid">
             <label class="checkbox-pill"><input type="checkbox" id="df-city"> City</label>
             <label class="checkbox-pill"><input type="checkbox" id="df-icon"> Weather icon</label>

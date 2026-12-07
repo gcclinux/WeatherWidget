@@ -196,6 +196,8 @@
   "settings.forecastTomorrow.title": "明日天气预报",
   "settings.forecastTomorrow.uvMax": "最高紫外线指数",
   "settings.gridMode.live": "实时天气",
+  "settings.gridMode.metricLimit": "增强网格最多显示六项所选指标。请取消选择一项以选择其他指标。",
+  "settings.gridMode.metricOverflow": "已选择，但未在增强网格中显示。",
   "settings.gridMode.subtitle": "选择 6 宫格是显示实时天气、今日预报还是明日预报。",
   "settings.gridMode.title": "网格内容",
   "settings.gridMode.today": "今日预报",

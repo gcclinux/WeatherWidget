@@ -196,6 +196,8 @@
   "settings.forecastTomorrow.title": "明日の予報",
   "settings.forecastTomorrow.uvMax": "最大UV指数",
   "settings.gridMode.live": "リアルタイム天気",
+  "settings.gridMode.metricLimit": "拡張グリッドには選択した項目が最大6個表示されます。別の項目を選ぶには、選択を1つ解除してください。",
+  "settings.gridMode.metricOverflow": "選択されていますが、拡張グリッドには表示されません。",
   "settings.gridMode.subtitle": "6分割グリッドにリアルタイム天気、今日の予報、明日の予報のどれを表示するか選択します。",
   "settings.gridMode.title": "グリッドの表示内容",
   "settings.gridMode.today": "今日の予報",

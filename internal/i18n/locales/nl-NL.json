@@ -195,6 +195,8 @@
   "settings.forecastTomorrow.title": "Verwachting morgen",
   "settings.forecastTomorrow.uvMax": "Maximale UV-index",
   "settings.gridMode.live": "Actueel weer",
+  "settings.gridMode.metricLimit": "Het uitgebreide raster toont maximaal zes geselecteerde waarden. Deselecteer er één om een andere te kiezen.",
+  "settings.gridMode.metricOverflow": "Geselecteerd, maar niet zichtbaar in het uitgebreide raster.",
   "settings.gridMode.subtitle": "Kies of het 6-tegels raster actueel weer, de verwachting van vandaag of van morgen toont.",
   "settings.gridMode.title": "Tegelinhoud",
   "settings.gridMode.today": "Verwachting vandaag",

@@ -371,6 +371,29 @@ input:checked + .slider:before {
   accent-color: var(--accent);
 }
 
+.weather-metrics-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 12px;
+}
+
+.weather-metrics-heading .card-subtitle { margin: 0; }
+.grid-metric-count {
+  padding: 2px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.grid-metric {
+  background-color: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.3);
+}
+.grid-metric.is-unavailable { opacity: 0.5; cursor: not-allowed; }
+.grid-metric.is-overflow { border-color: #fbbf24; }
+.grid-metric.is-overflow::after { content: "!"; color: #fbbf24; font-weight: bold; margin-left: auto; }
+
 .pollution-heading {
   display: flex;
   align-items: center;

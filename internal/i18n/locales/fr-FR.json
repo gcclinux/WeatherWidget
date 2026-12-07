@@ -195,6 +195,8 @@
   "settings.forecastTomorrow.title": "Prévisions de demain",
   "settings.forecastTomorrow.uvMax": "Indice UV maximal",
   "settings.gridMode.live": "Météo en direct",
+  "settings.gridMode.metricLimit": "La grille améliorée affiche jusqu'à six mesures sélectionnées. Désélectionnez-en une pour en choisir une autre.",
+  "settings.gridMode.metricOverflow": "Sélectionnée, mais non affichée dans la grille améliorée.",
   "settings.gridMode.subtitle": "Choisissez si la grille affiche la météo en direct, les prévisions du jour ou de demain.",
   "settings.gridMode.title": "Contenu de la grille",
   "settings.gridMode.today": "Prévisions d'aujourd'hui",

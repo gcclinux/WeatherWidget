@@ -195,6 +195,8 @@
   "settings.forecastTomorrow.title": "Yarının Tahmini",
   "settings.forecastTomorrow.uvMax": "En Yüksek UV İndeksi",
   "settings.gridMode.live": "Gerçek Zamanlı Hava Durumu",
+  "settings.gridMode.metricLimit": "Gelişmiş ızgara seçilen en fazla altı ölçümü gösterir. Başka birini seçmek için bir seçimi kaldırın.",
+  "settings.gridMode.metricOverflow": "Seçildi, ancak gelişmiş ızgarada gösterilmiyor.",
   "settings.gridMode.subtitle": "6 panelli ızgaranın gerçek zamanlı hava durumunu, bugünün tahminini veya yarının tahminini göstermesini seçin.",
   "settings.gridMode.title": "Izgara İçeriği",
   "settings.gridMode.today": "Bugünün Tahmini",

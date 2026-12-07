@@ -195,6 +195,8 @@
   "settings.forecastTomorrow.title": "Vorhersage morgen",
   "settings.forecastTomorrow.uvMax": "Maximaler UV-Index",
   "settings.gridMode.live": "Echtzeitwetter",
+  "settings.gridMode.metricLimit": "Das erweiterte Raster zeigt bis zu sechs ausgewählte Werte. Entfernen Sie eine Auswahl, um eine andere zu wählen.",
+  "settings.gridMode.metricOverflow": "Ausgewählt, aber nicht im erweiterten Raster angezeigt.",
   "settings.gridMode.subtitle": "Wählen Sie, ob das 6-Kachel-Raster Echtzeitwetter, die heutige Vorhersage oder die morgige Vorhersage anzeigt.",
   "settings.gridMode.title": "Kachel-Inhalt",
   "settings.gridMode.today": "Vorhersage heute",

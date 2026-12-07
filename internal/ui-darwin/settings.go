@@ -190,6 +190,7 @@ func (m *manager) settingsStrings() map[string]string {
 		"settings.locations.demoBanner.freeBtn",
 		// Widget tab: grid mode & panel display
 		"settings.gridMode.title", "settings.gridMode.subtitle",
+		"settings.gridMode.metricLimit", "settings.gridMode.metricOverflow",
 		"settings.gridMode.live", "settings.gridMode.today", "settings.gridMode.tomorrow",
 		"settings.display.title", "settings.display.subtitle", "settings.display.weatherMetrics",
 		"settings.display.city", "settings.display.icon", "settings.display.temp",
