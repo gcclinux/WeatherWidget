@@ -18,7 +18,18 @@ From the repo root:
 
 This bumps `pkgver` in `PKGBUILD` to match the `release` file, refreshes
 `sha256sums`, runs `makepkg`, and copies the resulting `.pkg.tar.zst` into
-`scripts/build/`. Add `install` as an argument to install it immediately with
+`scripts/build/`. To test the current working tree without requiring a pushed
+GitHub tag, add `--local` (before or after the target):
+
+```bash
+./scripts/build-archlinux.sh --local
+./scripts/build-archlinux.sh install --local
+```
+
+Local builds create a temporary source archive from the repository, so the
+checked-in `PKGBUILD` remains configured for the release tarball.
+
+Add `install` as an argument to install the package immediately with
 `pacman -U`:
 
 ```bash

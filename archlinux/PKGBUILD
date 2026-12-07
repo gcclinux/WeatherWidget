@@ -1,6 +1,6 @@
 # Maintainer: WeatherWidget Team <support@weatherwidget.app>
 pkgname=weatherwidget
-pkgver=2.3.0
+pkgver=2.3.5
 pkgrel=2
 pkgdesc="Compact desktop weather widget with live weather and world clocks (native GTK3)"
 arch=('x86_64' 'aarch64')
