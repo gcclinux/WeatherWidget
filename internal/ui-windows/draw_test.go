@@ -3,6 +3,7 @@
 package uiwindows
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	"image/draw"
@@ -12,12 +13,142 @@ import (
 
 	"weatherwidget/assets"
 	"weatherwidget/internal/config"
+	"weatherwidget/internal/i18n"
 	"weatherwidget/internal/weather"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 )
+
+func TestSimpleFeelsLabelRotation(t *testing.T) {
+	drawer := NewWidgetDrawer()
+	const label = "Feels Like"
+	face := drawer.getFace(true, 9)
+	bounds, _ := font.BoundString(face, label)
+	minX, maxX := bounds.Min.X.Floor(), bounds.Max.X.Ceil()
+	minY, maxY := bounds.Min.Y.Floor(), bounds.Max.Y.Ceil()
+	horizontal := image.NewRGBA(image.Rect(0, 0, maxX-minX, maxY-minY))
+	drawText(horizontal, label, -minX, -minY, face, enhancedCyan)
+
+	got := image.NewRGBA(image.Rect(0, 0, 100, 100))
+	drawer.drawSimpleFeelsLabel(got, label, 10, 50)
+	top := 50 - horizontal.Bounds().Dx()/2
+	for y := 0; y < horizontal.Bounds().Dy(); y++ {
+		for x := 0; x < horizontal.Bounds().Dx(); x++ {
+			if pixel, want := got.RGBAAt(10+y, top+horizontal.Bounds().Dx()-1-x), horizontal.RGBAAt(x, y); pixel != want {
+				t.Fatalf("rotated pixel at (%d,%d) = %v, want %v", x, y, pixel, want)
+			}
+		}
+	}
+}
+
+func TestSimpleFeelsLongLabelFitsHeader(t *testing.T) {
+	drawer := NewWidgetDrawer()
+	img := image.NewRGBA(image.Rect(0, 0, 100, 100))
+	drawer.drawSimpleFeelsLabel(img, strings.Repeat("Long translation ", 10), 10, 50)
+	region := image.Rect(10, 29, 24, 71)
+	found := false
+	for y := 0; y < 100; y++ {
+		for x := 0; x < 100; x++ {
+			if img.RGBAAt(x, y).A == 0 {
+				continue
+			}
+			found = true
+			if !image.Pt(x, y).In(region) {
+				t.Fatalf("long label extends outside its header at (%d,%d)", x, y)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("long label was not drawn")
+	}
+}
+
+func TestSimpleFeelsLabelFollowsTemperatureAndLocale(t *testing.T) {
+	drawer := NewWidgetDrawer()
+	cfg := config.DefaultConfig()
+	cfg.ViewMode = config.ViewModeSimple
+	cfg.NoBackground = true
+	cfg.Opacity = 100
+	cfg.DisplayFields = &config.DisplayFields{ShowIcon: true, ShowTemp: true}
+	cfg.PollutionFields = &config.PollutionFields{}
+	cities := []config.CityConfig{{Name: "London", Timezone: "UTC"}, {Name: "Tokyo", Timezone: "UTC"}}
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	lm, err := i18n.NewLocaleManager(i18n.LocaleFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, locale := range lm.AvailableLocales() {
+		t.Run(locale.Code, func(t *testing.T) {
+			if err := lm.SetLocale(locale.Code); err != nil {
+				t.Fatal(err)
+			}
+			for _, mode := range []string{"live", "today", "tomorrow"} {
+				cfg.DisplayFields.GridMode = mode
+				img := drawer.Render(cities, nil, cfg, lm, now)
+				width := (img.Bounds().Dx() - 6) / len(cities)
+				for card := range cities {
+					left := card*(width+6) + width/2 + 40
+					expected := image.NewRGBA(img.Bounds())
+					drawer.drawSimpleFeelsLabel(expected, lm.T("weather.feelsLike"), left, 26)
+					region := image.Rect(left, 5, left+14, 47)
+					gotPixels := img.SubImage(region).(*image.RGBA)
+					wantPixels := expected.SubImage(region).(*image.RGBA)
+					nonempty := false
+					for y := region.Min.Y; y < region.Max.Y; y++ {
+						for x := region.Min.X; x < region.Max.X; x++ {
+							got, want := gotPixels.RGBAAt(x, y), wantPixels.RGBAAt(x, y)
+							if got != want {
+								t.Fatalf("%s card %d: label pixel at (%d,%d) = %v, want %v", mode, card, x, y, got, want)
+							}
+							nonempty = nonempty || want.A != 0
+						}
+					}
+					if !nonempty {
+						t.Fatalf("%s card %d: label was empty", mode, card)
+					}
+					for y := 0; y < expected.Bounds().Dy(); y++ {
+						for x := left; x < left+14; x++ {
+							if !image.Pt(x, y).In(region) && expected.RGBAAt(x, y).A != 0 {
+								t.Fatalf("%s: label extends outside its header at (%d,%d)", mode, x, y)
+							}
+						}
+					}
+				}
+			}
+		})
+	}
+
+	cfg.DisplayFields.GridMode = "live"
+	cfg.DisplayFields.ShowIcon = false
+	feels := 10.0
+	results := []weather.WeatherResult{{Data: &weather.WeatherData{FeelsLike: &feels}}}
+	img := drawer.Render(cities, results, cfg, lm, now)
+	expected := image.NewRGBA(img.Bounds())
+	drawer.drawSimpleFeelsLabel(expected, lm.T("weather.feelsLike"), 120, 26)
+	region := image.Rect(120, 5, 134, 47)
+	for y := region.Min.Y; y < region.Max.Y; y++ {
+		for x := region.Min.X; x < region.Max.X; x++ {
+			if img.RGBAAt(x, y) != expected.RGBAAt(x, y) {
+				t.Fatal("label changed when the weather icon was disabled")
+			}
+		}
+	}
+
+	cfg.DisplayFields.ShowTemp = false
+	cfg.DisplayFields.ShowIcon = true
+	img = drawer.Render(cities, nil, cfg, lm, now)
+	blank := image.NewRGBA(img.Bounds())
+	for y := region.Min.Y; y < region.Max.Y; y++ {
+		start := img.PixOffset(region.Min.X, y)
+		end := img.PixOffset(region.Max.X, y)
+		if !bytes.Equal(img.Pix[start:end], blank.Pix[start:end]) {
+			t.Fatal("label remained visible with temperature disabled")
+		}
+	}
+}
 
 func TestFontLoadingAndDrawing(t *testing.T) {
 	fontBytes, err := assets.Fonts.ReadFile("fonts/segoeui.ttf")
@@ -278,5 +409,3 @@ func TestSimpleCardForecastDescriptionWrappingAndCardWidth(t *testing.T) {
 		t.Errorf("expected wrapped compact width %d, got %d (card expanded excessively)", expectedWidth, img.Bounds().Dx())
 	}
 }
-
-

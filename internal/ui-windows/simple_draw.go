@@ -12,7 +12,48 @@ import (
 	"weatherwidget/internal/config"
 	"weatherwidget/internal/i18n"
 	"weatherwidget/internal/weather"
+
+	xdraw "golang.org/x/image/draw"
+	"golang.org/x/image/font"
+	"golang.org/x/image/math/fixed"
 )
+
+func (wd *WidgetDrawer) drawSimpleFeelsLabel(dst *image.RGBA, label string, x, centerY int) {
+	const maxHeight = 42
+	var face font.Face
+	var bounds fixed.Rectangle26_6
+	for size := 9.0; size >= 5; size -= 0.5 {
+		face = wd.getFace(true, size)
+		if face == nil {
+			return
+		}
+		bounds, _ = font.BoundString(face, label)
+		if bounds.Max.X.Ceil()-bounds.Min.X.Floor() <= maxHeight {
+			break
+		}
+	}
+	minX, maxX := bounds.Min.X.Floor(), bounds.Max.X.Ceil()
+	minY, maxY := bounds.Min.Y.Floor(), bounds.Max.Y.Ceil()
+	if maxX <= minX || maxY <= minY {
+		return
+	}
+	horizontal := image.NewRGBA(image.Rect(0, 0, maxX-minX, maxY-minY))
+	drawText(horizontal, label, -minX, -minY, face, enhancedCyan)
+	rotated := image.NewRGBA(image.Rect(0, 0, horizontal.Bounds().Dy(), horizontal.Bounds().Dx()))
+	for py := 0; py < horizontal.Bounds().Dy(); py++ {
+		for px := 0; px < horizontal.Bounds().Dx(); px++ {
+			rotated.SetRGBA(py, horizontal.Bounds().Dx()-1-px, horizontal.RGBAAt(px, py))
+		}
+	}
+	height := min(maxHeight, rotated.Bounds().Dy())
+	top := centerY - height/2
+	rect := image.Rect(x, top, x+rotated.Bounds().Dx(), top+height)
+	if height < rotated.Bounds().Dy() {
+		xdraw.BiLinear.Scale(dst, rect, rotated, rotated.Bounds(), draw.Over, nil)
+	} else {
+		draw.Draw(dst, rect, rotated, image.Point{}, draw.Over)
+	}
+}
 
 func wrapDescription(text string, maxChars int) []string {
 	text = strings.TrimSpace(text)
@@ -389,6 +430,7 @@ func (wd *WidgetDrawer) drawSimpleCard(dst *image.RGBA, rect image.Rectangle, ci
 		}
 		if fields.ShowTemp {
 			drawImage(dst, wd.loadIcon("icons/thermometer.png"), center+24, y-12, 14, 35)
+			wd.drawSimpleFeelsLabel(dst, translateNative(lm, "weather.feelsLike", "Feels Like"), center+40, y+6)
 			drawText(dst, feelsStr, center+18, y+43, wd.getFace(true, 14), enhancedCyan)
 		}
 		if fields.ShowIcon && !fields.ShowTemp {
