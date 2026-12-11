@@ -416,5 +416,17 @@
   "weather.uvIndex": "UV İndeksi",
   "weather.visibility": "Görüş",
   "weather.wind": "Rüzgâr",
-  "weather.windGust": "Rüzgâr Hamlesi"
+  "weather.windGust": "Rüzgâr Hamlesi",
+  "settings.dateFormat.dmy": "GG/AA/YYYY (31/12/2026)",
+  "settings.dateFormat.dmyDot": "GG.AA.YYYY (31.12.2026)",
+  "settings.dateFormat.locale": "Dil Varsayılanı",
+  "settings.dateFormat.mdy": "AA/GG/YYYY (12/31/2026)",
+  "settings.dateFormat.subtitle": "Araçta tarihlerin nasıl sıralanacağını seçin.",
+  "settings.dateFormat.title": "Tarih Biçimi",
+  "settings.dateFormat.ymd": "YYYY/AA/GG (2026/12/31)",
+  "settings.dateFormat.ymdHyphen": "YYYY-AA-GG (2026-12-31)",
+  "settings.timeFormat.12h": "12 saat (2:30:00 PM)",
+  "settings.timeFormat.24h": "24 saat (14:30:00)",
+  "settings.timeFormat.subtitle": "24 saat veya 12 saat (AM/PM) biçimini seçin.",
+  "settings.timeFormat.title": "Saat Biçimi"
 }

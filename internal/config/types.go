@@ -84,6 +84,48 @@ func NormalizeViewMode(m ViewMode) ViewMode {
 	}
 }
 
+// TimeFormat represents the clock format for displaying times.
+type TimeFormat string
+
+const (
+	TimeFormat24h TimeFormat = "24h"
+	TimeFormat12h TimeFormat = "12h"
+)
+
+// NormalizeTimeFormat returns the format unchanged if it is a known value,
+// otherwise returns TimeFormat24h as the safe default.
+func NormalizeTimeFormat(f TimeFormat) TimeFormat {
+	switch f {
+	case TimeFormat24h, TimeFormat12h:
+		return f
+	default:
+		return TimeFormat24h
+	}
+}
+
+// DateFormat represents the date ordering format for displaying dates.
+type DateFormat string
+
+const (
+	DateFormatLocale    DateFormat = ""           // Use the active language's default date format
+	DateFormatDMY       DateFormat = "dd/mm/yyyy" // 31/12/2026
+	DateFormatMDY       DateFormat = "mm/dd/yyyy" // 12/31/2026
+	DateFormatYMD       DateFormat = "yyyy/mm/dd" // 2026/12/31
+	DateFormatYMDHyphen DateFormat = "yyyy-mm-dd" // 2026-12-31
+	DateFormatDMYDot    DateFormat = "dd.mm.yyyy" // 31.12.2026
+)
+
+// NormalizeDateFormat returns the format unchanged if it is a known value,
+// otherwise returns DateFormatLocale as the safe default.
+func NormalizeDateFormat(f DateFormat) DateFormat {
+	switch f {
+	case DateFormatLocale, DateFormatDMY, DateFormatMDY, DateFormatYMD, DateFormatYMDHyphen, DateFormatDMYDot:
+		return f
+	default:
+		return DateFormatLocale
+	}
+}
+
 // DataSourceType represents the type of weather data source.
 type DataSourceType string
 
@@ -107,6 +149,8 @@ type Config struct {
 	Locale          string           `json:"locale"`
 	TemperatureUnit TemperatureUnit  `json:"temperatureUnit,omitempty"`
 	WindSpeedUnit   WindSpeedUnit    `json:"windSpeedUnit,omitempty"`
+	TimeFormat      TimeFormat       `json:"timeFormat,omitempty"`
+	DateFormat      DateFormat       `json:"dateFormat,omitempty"`
 	IconTheme       IconTheme        `json:"iconTheme,omitempty"`
 	ViewMode        ViewMode         `json:"viewMode,omitempty"` // "enhanced" or "simple" layout
 	DisplayFields   *DisplayFields   `json:"displayFields,omitempty"`

@@ -416,5 +416,17 @@
   "weather.uvIndex": "Indeks UV",
   "weather.visibility": "Widzialność",
   "weather.wind": "Wiatr",
-  "weather.windGust": "Podmuch Wiatru"
+  "weather.windGust": "Podmuch Wiatru",
+  "settings.dateFormat.dmy": "DD/MM/RRRR (31/12/2026)",
+  "settings.dateFormat.dmyDot": "DD.MM.RRRR (31.12.2026)",
+  "settings.dateFormat.locale": "Domyślny dla języka",
+  "settings.dateFormat.mdy": "MM/DD/RRRR (12/31/2026)",
+  "settings.dateFormat.subtitle": "Wybierz kolejność wyświetlania daty w widżecie.",
+  "settings.dateFormat.title": "Format daty",
+  "settings.dateFormat.ymd": "RRRR/MM/DD (2026/12/31)",
+  "settings.dateFormat.ymdHyphen": "RRRR-MM-DD (2026-12-31)",
+  "settings.timeFormat.12h": "12-godzinny (2:30:00 PM)",
+  "settings.timeFormat.24h": "24-godzinny (14:30:00)",
+  "settings.timeFormat.subtitle": "Wybierz zegar 24-godzinny lub 12-godzinny (AM/PM).",
+  "settings.timeFormat.title": "Format czasu"
 }

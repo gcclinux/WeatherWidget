@@ -284,6 +284,12 @@ func mergeSettingsJSON(base *config.Config, data []byte) (*config.Config, error)
 	if s, ok := jsonString(m["windSpeedUnit"]); ok {
 		out.WindSpeedUnit = config.NormalizeWindSpeedUnit(config.WindSpeedUnit(s))
 	}
+	if s, ok := jsonString(m["timeFormat"]); ok {
+		out.TimeFormat = config.NormalizeTimeFormat(config.TimeFormat(s))
+	}
+	if s, ok := jsonString(m["dateFormat"]); ok {
+		out.DateFormat = config.NormalizeDateFormat(config.DateFormat(s))
+	}
 	if s, ok := jsonString(m["iconTheme"]); ok {
 		out.IconTheme = config.NormalizeIconTheme(config.IconTheme(s))
 	}

@@ -170,6 +170,32 @@
             </select>
           </div>
 
+          <div class="setting-row" id="row-time-format">
+            <div class="setting-info">
+              <label class="setting-label">Time Format</label>
+              <span class="setting-hint">Choose between 24-hour or 12-hour (AM/PM) clock</span>
+            </div>
+            <select id="sel-time-format" class="input-select">
+              <option value="24h">24-hour (14:30:00)</option>
+              <option value="12h">12-hour (2:30:00 PM)</option>
+            </select>
+          </div>
+
+          <div class="setting-row" id="row-date-format">
+            <div class="setting-info">
+              <label class="setting-label">Date Format</label>
+              <span class="setting-hint">Choose how dates are ordered on the widget</span>
+            </div>
+            <select id="sel-date-format" class="input-select">
+              <option value="">Language Default</option>
+              <option value="dd/mm/yyyy">DD/MM/YYYY (31/12/2026)</option>
+              <option value="mm/dd/yyyy">MM/DD/YYYY (12/31/2026)</option>
+              <option value="yyyy/mm/dd">YYYY/MM/DD (2026/12/31)</option>
+              <option value="yyyy-mm-dd">YYYY-MM-DD (2026-12-31)</option>
+              <option value="dd.mm.yyyy">DD.MM.YYYY (31.12.2026)</option>
+            </select>
+          </div>
+
           <div class="setting-row">
             <div class="setting-info">
               <label class="setting-label">Corner Pinning</label>

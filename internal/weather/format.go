@@ -64,41 +64,87 @@ func FormatCityRegion(name, region string) string {
 	return fmt.Sprintf("%s, %s", name, region)
 }
 
+func resolveTimeLayout(lm *i18n.LocaleManager, tf config.TimeFormat) string {
+	if config.NormalizeTimeFormat(tf) == config.TimeFormat12h {
+		return "3:04:05 PM"
+	}
+	if lm != nil {
+		return lm.T("weather.timeFormat")
+	}
+	return "15:04:05"
+}
+
+func resolveShortTimeLayout(tf config.TimeFormat) string {
+	if config.NormalizeTimeFormat(tf) == config.TimeFormat12h {
+		return "3:04 PM"
+	}
+	return "15:04"
+}
+
+func resolveDateLayout(lm *i18n.LocaleManager, df config.DateFormat) string {
+	switch config.NormalizeDateFormat(df) {
+	case config.DateFormatDMY:
+		return "02/01/2006"
+	case config.DateFormatMDY:
+		return "01/02/2006"
+	case config.DateFormatYMD:
+		return "2006/01/02"
+	case config.DateFormatYMDHyphen:
+		return "2006-01-02"
+	case config.DateFormatDMYDot:
+		return "02.01.2006"
+	default:
+		if lm != nil {
+			return lm.T("weather.dateFormat")
+		}
+		return "02/01/2006"
+	}
+}
+
 // FormatDateTime returns a date/time string in the pattern "DD/MM/YYYY - HH:MM:SS"
 // for the given timezone. If the timezone is invalid, it falls back to UTC.
 // If lm is non-nil, locale-specific date and time formats are used.
 func FormatDateTime(t time.Time, timezone string, lm *i18n.LocaleManager) string {
+	return FormatDateTimeWithFormat(t, timezone, lm, config.DateFormatLocale, config.TimeFormat24h)
+}
+
+// FormatDateTimeWithFormat returns a date/time string formatted according to
+// the specified date and time formats, falling back to locale defaults when unset.
+func FormatDateTimeWithFormat(t time.Time, timezone string, lm *i18n.LocaleManager, df config.DateFormat, tf config.TimeFormat) string {
 	loc := locationOrUTC(timezone)
-	dateFormat := "02/01/2006"
-	timeFormat := "15:04:05"
-	if lm != nil {
-		dateFormat = lm.T("weather.dateFormat")
-		timeFormat = lm.T("weather.timeFormat")
-	}
 	localTime := t.In(loc)
-	return localTime.Format(dateFormat) + " - " + localTime.Format(timeFormat)
+	return localTime.Format(resolveDateLayout(lm, df)) + " - " + localTime.Format(resolveTimeLayout(lm, tf))
 }
 
 // FormatTime returns a time string using the locale's time format.
 // If lm is nil, falls back to the default "15:04:05" format.
 func FormatTime(t time.Time, timezone string, lm *i18n.LocaleManager) string {
+	return FormatTimeWithFormat(t, timezone, lm, config.TimeFormat24h)
+}
+
+// FormatTimeWithFormat returns a time string in either 24-hour or 12-hour format.
+func FormatTimeWithFormat(t time.Time, timezone string, lm *i18n.LocaleManager, tf config.TimeFormat) string {
 	loc := locationOrUTC(timezone)
-	timeFormat := "15:04:05"
-	if lm != nil {
-		timeFormat = lm.T("weather.timeFormat")
-	}
-	return t.In(loc).Format(timeFormat)
+	return t.In(loc).Format(resolveTimeLayout(lm, tf))
+}
+
+// FormatShortTimeWithFormat returns a time string without seconds ("15:04" or "3:04 PM").
+func FormatShortTimeWithFormat(t time.Time, timezone string, tf config.TimeFormat) string {
+	loc := locationOrUTC(timezone)
+	return t.In(loc).Format(resolveShortTimeLayout(tf))
 }
 
 // FormatDate returns a date string using the locale's date format.
 // If lm is nil, falls back to the default "02/01/2006" format.
 func FormatDate(t time.Time, timezone string, lm *i18n.LocaleManager) string {
+	return FormatDateWithFormat(t, timezone, lm, config.DateFormatLocale)
+}
+
+// FormatDateWithFormat returns a date string formatted according to df,
+// falling back to the locale's date format when df is DateFormatLocale.
+func FormatDateWithFormat(t time.Time, timezone string, lm *i18n.LocaleManager, df config.DateFormat) string {
 	loc := locationOrUTC(timezone)
-	dateFormat := "02/01/2006"
-	if lm != nil {
-		dateFormat = lm.T("weather.dateFormat")
-	}
-	return t.In(loc).Format(dateFormat)
+	return t.In(loc).Format(resolveDateLayout(lm, df))
 }
 
 // FormatDescription returns the translated weather description for the given freetext.

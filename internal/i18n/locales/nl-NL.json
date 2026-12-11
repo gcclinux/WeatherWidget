@@ -416,5 +416,17 @@
   "weather.uvIndex": "UV-index",
   "weather.visibility": "Zicht",
   "weather.wind": "Wind",
-  "weather.windGust": "Windstoot"
+  "weather.windGust": "Windstoot",
+  "settings.dateFormat.dmy": "DD/MM/JJJJ (31/12/2026)",
+  "settings.dateFormat.dmyDot": "DD.MM.JJJJ (31.12.2026)",
+  "settings.dateFormat.locale": "Taalstandaard",
+  "settings.dateFormat.mdy": "MM/DD/JJJJ (12/31/2026)",
+  "settings.dateFormat.subtitle": "Kies hoe datums worden weergegeven op de widget.",
+  "settings.dateFormat.title": "Datumnotatie",
+  "settings.dateFormat.ymd": "JJJJ/MM/DD (2026/12/31)",
+  "settings.dateFormat.ymdHyphen": "JJJJ-MM-DD (2026-12-31)",
+  "settings.timeFormat.12h": "12-uurs (2:30:00 PM)",
+  "settings.timeFormat.24h": "24-uurs (14:30:00)",
+  "settings.timeFormat.subtitle": "Kies tussen 24-uurs of 12-uurs (AM/PM) klok.",
+  "settings.timeFormat.title": "Tijdnotatie"
 }

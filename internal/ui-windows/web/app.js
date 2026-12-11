@@ -132,13 +132,25 @@ const translationTargets = {
   '#tab-appearance .setting-row:nth-child(3) .setting-hint': 'settings.transparency.subtitle',
   '#sel-icon-theme option[value="new"]': 'settings.icons.new',
   '#sel-icon-theme option[value="original"]': 'settings.icons.original',
-  '#tab-appearance .setting-row:nth-last-child(3) .setting-label': 'settings.temperature.title',
-  '#tab-appearance .setting-row:nth-last-child(3) .setting-hint': 'settings.temperature.subtitle',
+  '#tab-appearance .setting-row:nth-last-child(5) .setting-label': 'settings.temperature.title',
+  '#tab-appearance .setting-row:nth-last-child(5) .setting-hint': 'settings.temperature.subtitle',
   '#sel-temp-unit option[value="celsius"]': 'settings.temperature.celsius',
   '#sel-temp-unit option[value="fahrenheit"]': 'settings.temperature.fahrenheit',
   '#sel-temp-unit option[value="kelvin"]': 'settings.temperature.kelvin',
-  '#tab-appearance .setting-row:nth-last-child(2) .setting-label': 'settings.windspeed.title',
-  '#tab-appearance .setting-row:nth-last-child(2) .setting-hint': 'settings.windspeed.subtitle',
+  '#tab-appearance .setting-row:nth-last-child(4) .setting-label': 'settings.windspeed.title',
+  '#tab-appearance .setting-row:nth-last-child(4) .setting-hint': 'settings.windspeed.subtitle',
+  '#row-time-format .setting-label': 'settings.timeFormat.title',
+  '#row-time-format .setting-hint': 'settings.timeFormat.subtitle',
+  '#sel-time-format option[value="24h"]': 'settings.timeFormat.24h',
+  '#sel-time-format option[value="12h"]': 'settings.timeFormat.12h',
+  '#row-date-format .setting-label': 'settings.dateFormat.title',
+  '#row-date-format .setting-hint': 'settings.dateFormat.subtitle',
+  '#sel-date-format option[value=""]': 'settings.dateFormat.locale',
+  '#sel-date-format option[value="dd/mm/yyyy"]': 'settings.dateFormat.dmy',
+  '#sel-date-format option[value="mm/dd/yyyy"]': 'settings.dateFormat.mdy',
+  '#sel-date-format option[value="yyyy/mm/dd"]': 'settings.dateFormat.ymd',
+  '#sel-date-format option[value="yyyy-mm-dd"]': 'settings.dateFormat.ymdHyphen',
+  '#sel-date-format option[value="dd.mm.yyyy"]': 'settings.dateFormat.dmyDot',
   '#tab-appearance .setting-row:last-child .setting-label': 'settings.position.title',
   '#tab-appearance .setting-row:last-child .setting-hint': 'settings.position.subtitle',
   '#btn-pos-apply': 'settings.windows.apply',
@@ -327,6 +339,8 @@ function populateUI(cfg) {
   el('chk-telemetry-optout').checked = !!cfg.telemetryOptOut;
   el('sel-temp-unit').value = cfg.temperatureUnit || 'celsius';
   el('sel-wind-unit').value = cfg.windSpeedUnit || 'kmh';
+  el('sel-time-format').value = cfg.timeFormat || '24h';
+  el('sel-date-format').value = cfg.dateFormat || '';
   el('sel-corner').value = cfg.cornerPosition || 'top-right';
   el('sel-icon-theme').value = cfg.iconTheme || 'new';
   selectedLocale = cfg.locale || 'en-GB';
@@ -636,6 +650,8 @@ function collectConfigFromUI() {
   cfg.telemetryOptOut = el('chk-telemetry-optout').checked;
   cfg.temperatureUnit = el('sel-temp-unit').value;
   cfg.windSpeedUnit = el('sel-wind-unit').value;
+  cfg.timeFormat = el('sel-time-format').value;
+  cfg.dateFormat = el('sel-date-format').value;
   cfg.cornerPosition = el('sel-corner').value;
   cfg.monitorIndex = Number(el('sel-monitor').value);
   if (cfg.cornerPosition !== currentConfig.cornerPosition || cfg.monitorIndex !== currentConfig.monitorIndex) {

@@ -243,6 +243,8 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
 @property (nonatomic, strong) NSButton      *iconThemeNew;
 @property (nonatomic, strong) NSButton      *iconThemeOriginal;
 @property (nonatomic, strong) NSPopUpButton *cornerPosPop;
+@property (nonatomic, strong) NSPopUpButton *timeFormatPop;
+@property (nonatomic, strong) NSPopUpButton *dateFormatPop;
 @property (nonatomic, assign) BOOL          placementChanged;
 @property (nonatomic, strong) NSTextField   *posXField;
 @property (nonatomic, strong) NSTextField   *posYField;
@@ -1814,9 +1816,9 @@ static NSImage *wwEyeImage(BOOL slash) {
     item.label = [self L:@"settings.tab.appearance" fallback:@"Appearance"];
 
     WWSettingsController *weakSelf = self;
-    NSScrollView *scroll = [self scrollableWithDocumentHeight:660 buildBlock:^(NSView *doc) {
+    NSScrollView *scroll = [self scrollableWithDocumentHeight:800 buildBlock:^(NSView *doc) {
         WWSettingsController *s = weakSelf;
-        CGFloat y = 626;
+        CGFloat y = 766;
 
         // View mode.
         [doc addSubview:[s label:[s L:@"settings.viewMode.title" fallback:@"View Mode"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
@@ -1931,6 +1933,31 @@ static NSImage *wwEyeImage(BOOL slash) {
         y = [s addFontRow:doc y:y label:[s L:@"settings.fontSize.cityTime" fallback:@"City & Time"] tag:0 valueLabelOut:&s->_fontCityTimeLabel];
         y = [s addFontRow:doc y:y label:[s L:@"settings.fontSize.tempIcon" fallback:@"Temperature"] tag:1 valueLabelOut:&s->_fontTempIconLabel];
         y = [s addFontRow:doc y:y label:[s L:@"settings.fontSize.conditions" fallback:@"Conditions"] tag:2 valueLabelOut:&s->_fontConditionsLabel];
+        y -= 24;
+
+        // Time & Date format.
+        [doc addSubview:[s label:[s L:@"settings.timeFormat.title" fallback:@"Time Format"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
+        y -= 28;
+        s.timeFormatPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(16, y, 260, 26) pullsDown:NO];
+        [s.timeFormatPop addItemsWithTitles:@[
+            [s L:@"settings.timeFormat.24h" fallback:@"24-hour (14:30:00)"],
+            [s L:@"settings.timeFormat.12h" fallback:@"12-hour (2:30:00 PM)"]
+        ]];
+        [doc addSubview:s.timeFormatPop];
+        y -= 36;
+
+        [doc addSubview:[s label:[s L:@"settings.dateFormat.title" fallback:@"Date Format"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
+        y -= 28;
+        s.dateFormatPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(16, y, 260, 26) pullsDown:NO];
+        [s.dateFormatPop addItemsWithTitles:@[
+            [s L:@"settings.dateFormat.locale" fallback:@"Language Default"],
+            [s L:@"settings.dateFormat.dmy" fallback:@"DD/MM/YYYY (31/12/2026)"],
+            [s L:@"settings.dateFormat.mdy" fallback:@"MM/DD/YYYY (12/31/2026)"],
+            [s L:@"settings.dateFormat.ymd" fallback:@"YYYY/MM/DD (2026/12/31)"],
+            [s L:@"settings.dateFormat.ymdHyphen" fallback:@"YYYY-MM-DD (2026-12-31)"],
+            [s L:@"settings.dateFormat.dmyDot" fallback:@"DD.MM.YYYY (31.12.2026)"]
+        ]];
+        [doc addSubview:s.dateFormatPop];
     }];
     scroll.frame = NSMakeRect(0, 0, 772, 600);
     item.view = scroll;
@@ -2263,6 +2290,19 @@ static NSImage *wwEyeImage(BOOL slash) {
         _windKmh.state = NSControlStateValueOn;
     }
 
+    // ── Time & Date formats ──
+    NSString *timeFmt = cfg[@"timeFormat"] ?: @"24h";
+    [_timeFormatPop selectItemAtIndex:[timeFmt isEqualToString:@"12h"] ? 1 : 0];
+
+    NSString *dateFmt = cfg[@"dateFormat"] ?: @"";
+    NSInteger dateIdx = 0;
+    if ([dateFmt isEqualToString:@"dd/mm/yyyy"]) dateIdx = 1;
+    else if ([dateFmt isEqualToString:@"mm/dd/yyyy"]) dateIdx = 2;
+    else if ([dateFmt isEqualToString:@"yyyy/mm/dd"]) dateIdx = 3;
+    else if ([dateFmt isEqualToString:@"yyyy-mm-dd"]) dateIdx = 4;
+    else if ([dateFmt isEqualToString:@"dd.mm.yyyy"]) dateIdx = 5;
+    [_dateFormatPop selectItemAtIndex:dateIdx];
+
     // ── Language ──
     NSString *locale = cfg[@"locale"] ?: @"en-GB";
     self.selectedLangCode = locale;
@@ -2458,6 +2498,16 @@ static NSImage *wwEyeImage(BOOL slash) {
 
     // ── View mode ──
     cfg[@"viewMode"] = _viewSimple.state == NSControlStateValueOn ? @"simple" : @"enhanced";
+
+    // ── Time & Date formats ──
+    cfg[@"timeFormat"] = (_timeFormatPop.indexOfSelectedItem == 1) ? @"12h" : @"24h";
+    NSArray<NSString *> *dateFormats = @[@"", @"dd/mm/yyyy", @"mm/dd/yyyy", @"yyyy/mm/dd", @"yyyy-mm-dd", @"dd.mm.yyyy"];
+    NSInteger dateIdx = _dateFormatPop.indexOfSelectedItem;
+    if (dateIdx >= 0 && dateIdx < (NSInteger)dateFormats.count) {
+        cfg[@"dateFormat"] = dateFormats[dateIdx];
+    } else {
+        cfg[@"dateFormat"] = @"";
+    }
 
     // ── Opacity ──
     cfg[@"opacity"] = @((int)round(_opacitySlider.doubleValue / 25.0) * 25);

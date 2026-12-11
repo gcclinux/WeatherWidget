@@ -417,5 +417,17 @@
   "weather.uvIndex": "紫外线指数",
   "weather.visibility": "能见度",
   "weather.wind": "风速",
-  "weather.windGust": "阵风风速"
+  "weather.windGust": "阵风风速",
+  "settings.dateFormat.dmy": "DD/MM/YYYY (31/12/2026)",
+  "settings.dateFormat.dmyDot": "DD.MM.YYYY (31.12.2026)",
+  "settings.dateFormat.locale": "语言默认",
+  "settings.dateFormat.mdy": "MM/DD/YYYY (12/31/2026)",
+  "settings.dateFormat.subtitle": "选择小组件上日期的显示顺序。",
+  "settings.dateFormat.title": "日期格式",
+  "settings.dateFormat.ymd": "YYYY/MM/DD (2026/12/31)",
+  "settings.dateFormat.ymdHyphen": "YYYY-MM-DD (2026-12-31)",
+  "settings.timeFormat.12h": "12小时制 (2:30:00 PM)",
+  "settings.timeFormat.24h": "24小时制 (14:30:00)",
+  "settings.timeFormat.subtitle": "选择24小时制或12小时制 (AM/PM)。",
+  "settings.timeFormat.title": "时间格式"
 }

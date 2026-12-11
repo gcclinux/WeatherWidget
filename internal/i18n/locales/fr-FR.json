@@ -416,5 +416,17 @@
   "weather.uvIndex": "Indice UV",
   "weather.visibility": "Visibilité",
   "weather.wind": "Vent",
-  "weather.windGust": "Rafale de Vent"
+  "weather.windGust": "Rafale de Vent",
+  "settings.dateFormat.dmy": "JJ/MM/AAAA (31/12/2026)",
+  "settings.dateFormat.dmyDot": "JJ.MM.AAAA (31.12.2026)",
+  "settings.dateFormat.locale": "Langue par défaut",
+  "settings.dateFormat.mdy": "MM/JJ/AAAA (12/31/2026)",
+  "settings.dateFormat.subtitle": "Choisissez l’ordre d’affichage des dates.",
+  "settings.dateFormat.title": "Format de date",
+  "settings.dateFormat.ymd": "AAAA/MM/JJ (2026/12/31)",
+  "settings.dateFormat.ymdHyphen": "AAAA-MM-JJ (2026-12-31)",
+  "settings.timeFormat.12h": "12 heures (2:30:00 PM)",
+  "settings.timeFormat.24h": "24 heures (14:30:00)",
+  "settings.timeFormat.subtitle": "Choisissez entre l’horloge 24 heures ou 12 heures (AM/PM).",
+  "settings.timeFormat.title": "Format de l’heure"
 }

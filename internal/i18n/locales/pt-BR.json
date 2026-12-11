@@ -416,5 +416,17 @@
   "weather.uvIndex": "Índice UV",
   "weather.visibility": "Visibilidade",
   "weather.wind": "Vento",
-  "weather.windGust": "Rajada de Vento"
+  "weather.windGust": "Rajada de Vento",
+  "settings.dateFormat.dmy": "DD/MM/AAAA (31/12/2026)",
+  "settings.dateFormat.dmyDot": "DD.MM.AAAA (31.12.2026)",
+  "settings.dateFormat.locale": "Padrão do idioma",
+  "settings.dateFormat.mdy": "MM/DD/AAAA (12/31/2026)",
+  "settings.dateFormat.subtitle": "Escolha como as datas são exibidas no widget.",
+  "settings.dateFormat.title": "Formato de data",
+  "settings.dateFormat.ymd": "AAAA/MM/DD (2026/12/31)",
+  "settings.dateFormat.ymdHyphen": "AAAA-MM-DD (2026-12-31)",
+  "settings.timeFormat.12h": "12 horas (2:30:00 PM)",
+  "settings.timeFormat.24h": "24 horas (14:30:00)",
+  "settings.timeFormat.subtitle": "Escolha entre relógio de 24 horas ou 12 horas (AM/PM).",
+  "settings.timeFormat.title": "Formato de hora"
 }

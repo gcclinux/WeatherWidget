@@ -80,6 +80,8 @@ type simpleCityPanel struct {
 	lastData     *weather.WeatherData
 	lastUnit     config.TemperatureUnit
 	lastWindUnit config.WindSpeedUnit
+	timeFormat   config.TimeFormat
+	dateFormat   config.DateFormat
 	// displayFields is the current display-field selection (drives which metric
 	// lines show and whether they show live or forecast values).
 	displayFields *config.DisplayFields
@@ -644,7 +646,7 @@ func (p *simpleCityPanel) refreshMetrics() {
 	p.windDirLbl.SetText("")
 
 	if config.NormalizeGridMode(df.GridMode) != "live" {
-		for i, m := range visibleMetrics(df, p.lastData, p.lastUnit, windUnit, p.lm) {
+		for i, m := range visibleMetrics(df, p.lastData, p.lastUnit, windUnit, p.timeFormat, p.lm) {
 			if i < len(lines) {
 				set(lines[i], m)
 			}
@@ -675,8 +677,8 @@ func (p *simpleCityPanel) refreshMetrics() {
 		if d.PrecipRate != nil {
 			precip = *d.PrecipRate
 		}
-		set(p.sunriseLbl, weather.SunriseDisplay(d.Sunrise, tz, p.lm))
-		set(p.sunsetLbl, weather.SunsetDisplay(d.Sunset, tz, p.lm))
+		set(p.sunriseLbl, weather.SunriseDisplayWithFormat(d.Sunrise, tz, p.lm, p.timeFormat))
+		set(p.sunsetLbl, weather.SunsetDisplayWithFormat(d.Sunset, tz, p.lm, p.timeFormat))
 		set(p.cloudsLbl, weather.CloudsDisplay(d.Clouds, p.lm))
 		set(p.visLbl, weather.VisibilityDisplay(d.Visibility, p.lm))
 		set(p.precipLbl, weather.PrecipRateDisplay(precip, p.lm))
@@ -918,8 +920,8 @@ func (p *simpleCityPanel) startClock() {
 					loc = time.UTC
 				}
 				localT := t.In(loc)
-				timeStr := weather.FormatTime(localT, tz, p.lm)
-				dateStr := weather.FormatDate(localT, tz, p.lm)
+				timeStr := weather.FormatTimeWithFormat(localT, tz, p.lm, p.timeFormat)
+				dateStr := weather.FormatDateWithFormat(localT, tz, p.lm, p.dateFormat)
 				// Dispatch through the centralized main-thread queue instead of
 				// calling glib.IdleAdd from this worker goroutine (see uidispatch.go).
 				ts, ds := timeStr, dateStr
@@ -944,6 +946,13 @@ func (p *simpleCityPanel) stopClock() {
 	}
 }
 
+// setTimeDateFormat updates the clock/date format preferences and refreshes immediately.
+func (p *simpleCityPanel) setTimeDateFormat(tf config.TimeFormat, df config.DateFormat) {
+	p.timeFormat = config.NormalizeTimeFormat(tf)
+	p.dateFormat = config.NormalizeDateFormat(df)
+	p.refreshClock()
+}
+
 // refreshClock re-renders the time/date labels immediately from the current
 // wall-clock time in the panel's timezone.
 func (p *simpleCityPanel) refreshClock() {
@@ -956,8 +965,8 @@ func (p *simpleCityPanel) refreshClock() {
 		loc = time.UTC
 	}
 	localT := time.Now().In(loc)
-	timeStr := weather.FormatTime(localT, tz, p.lm)
-	dateStr := weather.FormatDate(localT, tz, p.lm)
+	timeStr := weather.FormatTimeWithFormat(localT, tz, p.lm, p.timeFormat)
+	dateStr := weather.FormatDateWithFormat(localT, tz, p.lm, p.dateFormat)
 	runOnUI(func() {
 		p.timeLbl.SetText(timeStr)
 		p.dateLbl.SetText(dateStr)

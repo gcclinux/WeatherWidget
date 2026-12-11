@@ -4,6 +4,8 @@ WeatherWidget puts live weather and world clocks on your desktop — a compact, 
 
 Monitor up to 5 cities at a glance. See temperature, humidity, wind speed and direction, weather conditions, and local time — all updating in real time. The widget is border-less, always-on-top, and adjustable in transparency so it blends naturally with your workflow.
 
+> **Stay Updated:** [Subscribe to the EasySmartApps newsletter](https://easysmartapps.co.uk/subscribe) for product updates, new releases, and announcements.
+
 Features:
 
 - Live weather for up to 5 cities displayed side by side
@@ -163,24 +165,16 @@ Then, check the log file at:
 type $env:APPDATA\WeatherWidget\debug.log
 ```
 
-If you see the following error:
-`Cause: APIUnavailable: WGL: The driver does not appear to support OpenGL`
-
-**The Fix:**
-This happens on "clean" Windows installations (using the Microsoft Basic Display Adapter) or in Virtual Machines because the system lacks proper graphics drivers to support the required OpenGL 2.0+ context.
-
-There are two ways to fix this:
-1. **Install Graphics Drivers:** Install the proper Intel/AMD/NVIDIA graphics drivers for your system.
-2. **Use Mesa3D Software Renderer (Portable Fix):** If installing drivers is not an option:
-   * Download a pre-compiled **Mesa3D for Windows** package (e.g., from [fdossena.com](https://fdossena.com/?p=mesa/index.frag)).
-   * Extract the **64-bit `opengl32.dll`** file.
-   * Place that `opengl32.dll` file directly in the same folder as your `weatherwidget.exe`. 
-   
-   Windows will automatically use this DLL to translate OpenGL hardware calls into software rendering, allowing the app to work flawlessly on any PC regardless of graphics drivers.
-
-*Note: A `-software` flag is also available (`.\weatherwidget.exe -software`) which instructs the Fyne framework to prefer software rendering, but this still requires basic OpenGL driver availability at the OS level.*
-
 ## Changelog
+### v2.3.5 — 2026-12-xx
+- **ENHANCEMENTS**
+  - Added customizable **Time Format** (24-hour and 12-hour AM/PM clock) 
+  - Added customizable **Date Format** (`Language Default`, `DD/MM/YYYY`, `MM/DD/YYYY`, `YYYY/MM/DD`, `YYYY-MM-DD`, `DD.MM.YYYY`)
+  - Updated live clock, date, and sunrise/sunset metric displays to respect the selected time and date formats.
+- **COSMETIC**
+  - a slightly refined macOS settings TAB with improved layout
+  - fix for a missing Windows feelslike icon on Windows Simple View
+
 ### v2.3.0 — 2026-11-30
 - **ENHANCEMENTS**
   - Centralized City Search in RemoteAPIAdapter.SearchCity for ui-windows, ui-darwin, ui-gtk.

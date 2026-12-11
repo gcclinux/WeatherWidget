@@ -16,7 +16,7 @@ const maxMetricTiles = 6
 // ("live", "today", "tomorrow") selects between real-time conditions (filtered
 // by the Show* toggles) and a fixed set of six forecast tiles. When d is nil
 // (no data yet) tiles are returned with "--" placeholders.
-func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, lm *i18n.LocaleManager) []weather.MetricDisplay {
+func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, timeFormat config.TimeFormat, lm *i18n.LocaleManager) []weather.MetricDisplay {
 	if df == nil {
 		df = config.DefaultDisplayFields()
 	}
@@ -26,7 +26,7 @@ func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit c
 	case "tomorrow":
 		return forecastMetrics(true, d, tempUnit, windUnit, lm)
 	}
-	return liveMetrics(df, d, windUnit, lm)
+	return liveMetrics(df, d, windUnit, timeFormat, lm)
 }
 
 type metricCandidate struct {
@@ -34,7 +34,7 @@ type metricCandidate struct {
 	item weather.MetricDisplay
 }
 
-func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit config.WindSpeedUnit, lm *i18n.LocaleManager) []weather.MetricDisplay {
+func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit config.WindSpeedUnit, timeFormat config.TimeFormat, lm *i18n.LocaleManager) []weather.MetricDisplay {
 	var (
 		humidity, clouds, direction int
 		wind, gust, dew, pressure   float64
@@ -60,8 +60,8 @@ func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit conf
 		{df.ShowDewPoint, weather.DewPointDisplay(dew, lm)},
 		{df.ShowPressure, weather.PressureDisplay(pressure, lm)},
 		{df.ShowUVIndex, weather.UVIndexDisplay(uv, lm)},
-		{df.ShowSunrise, weather.SunriseDisplay(sunrise, timezone, lm)},
-		{df.ShowSunset, weather.SunsetDisplay(sunset, timezone, lm)},
+		{df.ShowSunrise, weather.SunriseDisplayWithFormat(sunrise, timezone, lm, timeFormat)},
+		{df.ShowSunset, weather.SunsetDisplayWithFormat(sunset, timezone, lm, timeFormat)},
 		{df.ShowClouds, weather.CloudsDisplay(clouds, lm)},
 		{df.ShowVisibility, weather.VisibilityDisplay(vis, lm)},
 		{df.ShowPrecipRate, weather.PrecipRateDisplay(precipRate, lm)},

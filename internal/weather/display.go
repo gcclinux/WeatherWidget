@@ -95,13 +95,14 @@ func UVIndexDisplay(uvIndex float64, lm *i18n.LocaleManager) MetricDisplay {
 
 // SunriseDisplay returns the sunrise metric as emoji + name + formatted time.
 func SunriseDisplay(sunrise int64, timezone string, lm *i18n.LocaleManager) MetricDisplay {
+	return SunriseDisplayWithFormat(sunrise, timezone, lm, config.TimeFormat24h)
+}
+
+// SunriseDisplayWithFormat returns the sunrise metric formatted according to tf.
+func SunriseDisplayWithFormat(sunrise int64, timezone string, lm *i18n.LocaleManager, tf config.TimeFormat) MetricDisplay {
 	val := "--:--"
 	if sunrise > 0 {
-		t := time.Unix(sunrise, 0)
-		val = FormatTime(t, timezone, lm)
-		if len(val) >= 5 {
-			val = val[:5]
-		}
+		val = FormatShortTimeWithFormat(time.Unix(sunrise, 0), timezone, tf)
 	}
 	return MetricDisplay{
 		Emoji: "🌅",
@@ -112,13 +113,14 @@ func SunriseDisplay(sunrise int64, timezone string, lm *i18n.LocaleManager) Metr
 
 // SunsetDisplay returns the sunset metric as emoji + name + formatted time.
 func SunsetDisplay(sunset int64, timezone string, lm *i18n.LocaleManager) MetricDisplay {
+	return SunsetDisplayWithFormat(sunset, timezone, lm, config.TimeFormat24h)
+}
+
+// SunsetDisplayWithFormat returns the sunset metric formatted according to tf.
+func SunsetDisplayWithFormat(sunset int64, timezone string, lm *i18n.LocaleManager, tf config.TimeFormat) MetricDisplay {
 	val := "--:--"
 	if sunset > 0 {
-		t := time.Unix(sunset, 0)
-		val = FormatTime(t, timezone, lm)
-		if len(val) >= 5 {
-			val = val[:5]
-		}
+		val = FormatShortTimeWithFormat(time.Unix(sunset, 0), timezone, tf)
 	}
 	return MetricDisplay{
 		Emoji: "🌇",

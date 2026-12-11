@@ -138,7 +138,7 @@ func showSettingsDialog(m *manager) {
 
 	// --- Appearance tab ---
 	var refreshGridMetrics func()
-	appearanceBox, opacityScale, noBgCheck, iconThemeCombo, getViewMode, getFontSizes, applyPlacement := buildAppearanceTab(m, func() {
+	appearanceBox, opacityScale, noBgCheck, iconThemeCombo, getViewMode, getFontSizes, applyPlacement, getTimeDateFormat := buildAppearanceTab(m, func() {
 		if refreshGridMetrics != nil {
 			refreshGridMetrics()
 		}
@@ -237,6 +237,7 @@ func showSettingsDialog(m *manager) {
 			newCfg.WindSpeedUnit = getWindUnit()                             // collect wind speed unit
 			newCfg.IconTheme = config.NormalizeIconTheme(config.IconTheme(iconThemeCombo.GetActiveID()))
 			newCfg.ViewMode = config.NormalizeViewMode(getViewMode()) // collect selected view mode
+			newCfg.TimeFormat, newCfg.DateFormat = getTimeDateFormat()
 			newCfg.TelemetryOptOut = getTelemetryOptOut()
 			applyPlacement(&newCfg)
 
@@ -607,7 +608,7 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 }
 
 // buildAppearanceTab creates the Appearance settings tab.
-func buildAppearanceTab(m *manager, onViewModeChanged ...func()) (*gtk.Box, *gtk.Scale, *gtk.CheckButton, *gtk.ComboBoxText, func() config.ViewMode, func() fontSizes, func(*config.Config)) {
+func buildAppearanceTab(m *manager, onViewModeChanged ...func()) (*gtk.Box, *gtk.Scale, *gtk.CheckButton, *gtk.ComboBoxText, func() config.ViewMode, func() fontSizes, func(*config.Config), func() (config.TimeFormat, config.DateFormat)) {
 	vbox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 8)
 	vbox.SetMarginTop(8)
 	vbox.SetMarginStart(4)
@@ -942,7 +943,59 @@ func buildAppearanceTab(m *manager, onViewModeChanged ...func()) (*gtk.Box, *gtk
 		}
 	}
 
-	return vbox, opacityScale, noBgCheck, iconCombo, getViewMode, getFontSizes, applyPlacement
+	// ── Time & Date Format ────────────────────────────────────────────────
+	fmtSep, _ := gtk.SeparatorNew(gtk.ORIENTATION_HORIZONTAL)
+	vbox.PackStart(fmtSep, false, false, 4)
+
+	timeFmtLabel, _ := gtk.LabelNew(m.t("settings.timeFormat.title") + ":")
+	timeFmtLabel.SetHAlign(gtk.ALIGN_START)
+	vbox.PackStart(timeFmtLabel, false, false, 0)
+
+	timeFmtSub, _ := gtk.LabelNew(m.t("settings.timeFormat.subtitle"))
+	timeFmtSub.SetHAlign(gtk.ALIGN_START)
+	timeFmtSub.SetLineWrap(true)
+	vbox.PackStart(timeFmtSub, false, false, 0)
+
+	timeFmtCombo, _ := gtk.ComboBoxTextNew()
+	timeFmtCombo.Append(string(config.TimeFormat24h), m.t("settings.timeFormat.24h"))
+	timeFmtCombo.Append(string(config.TimeFormat12h), m.t("settings.timeFormat.12h"))
+	timeFmtCombo.SetActiveID(string(config.NormalizeTimeFormat(m.cfg.TimeFormat)))
+	vbox.PackStart(timeFmtCombo, false, false, 0)
+
+	dateFmtLabel, _ := gtk.LabelNew(m.t("settings.dateFormat.title") + ":")
+	dateFmtLabel.SetHAlign(gtk.ALIGN_START)
+	vbox.PackStart(dateFmtLabel, false, false, 0)
+
+	dateFmtSub, _ := gtk.LabelNew(m.t("settings.dateFormat.subtitle"))
+	dateFmtSub.SetHAlign(gtk.ALIGN_START)
+	dateFmtSub.SetLineWrap(true)
+	vbox.PackStart(dateFmtSub, false, false, 0)
+
+	dateFmtCombo, _ := gtk.ComboBoxTextNew()
+	dateFmtCombo.Append("locale", m.t("settings.dateFormat.locale"))
+	dateFmtCombo.Append(string(config.DateFormatDMY), m.t("settings.dateFormat.dmy"))
+	dateFmtCombo.Append(string(config.DateFormatMDY), m.t("settings.dateFormat.mdy"))
+	dateFmtCombo.Append(string(config.DateFormatYMD), m.t("settings.dateFormat.ymd"))
+	dateFmtCombo.Append(string(config.DateFormatYMDHyphen), m.t("settings.dateFormat.ymdHyphen"))
+	dateFmtCombo.Append(string(config.DateFormatDMYDot), m.t("settings.dateFormat.dmyDot"))
+	curDateFmt := string(config.NormalizeDateFormat(m.cfg.DateFormat))
+	if curDateFmt == "" {
+		curDateFmt = "locale"
+	}
+	dateFmtCombo.SetActiveID(curDateFmt)
+	vbox.PackStart(dateFmtCombo, false, false, 0)
+
+	getTimeDateFormat := func() (config.TimeFormat, config.DateFormat) {
+		tf := config.NormalizeTimeFormat(config.TimeFormat(timeFmtCombo.GetActiveID()))
+		dfID := dateFmtCombo.GetActiveID()
+		if dfID == "locale" {
+			dfID = ""
+		}
+		df := config.NormalizeDateFormat(config.DateFormat(dfID))
+		return tf, df
+	}
+
+	return vbox, opacityScale, noBgCheck, iconCombo, getViewMode, getFontSizes, applyPlacement, getTimeDateFormat
 }
 
 // showErrorDialog shows a simple error message dialog.

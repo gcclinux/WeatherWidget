@@ -34,6 +34,7 @@ type panelView interface {
 	applyPollutionRows(pf *config.PollutionFields)
 	setIconSize(size int)
 	stopClock()
+	setTimeDateFormat(tf config.TimeFormat, df config.DateFormat)
 	// refreshClock immediately re-renders the time/date labels from the current
 	// wall-clock time, correcting a stale display (e.g. after wake-from-sleep)
 	// without waiting for the next per-second tick.
@@ -144,6 +145,8 @@ type cityPanel struct {
 	lastData     *weather.WeatherData
 	lastUnit     config.TemperatureUnit
 	lastWindUnit config.WindSpeedUnit
+	timeFormat   config.TimeFormat
+	dateFormat   config.DateFormat
 	lastIconCode string // most recently loaded icon code, for resize without re-fetch
 	iconSize     int    // current icon pixel size; 0 means default (96px)
 
@@ -554,7 +557,7 @@ func (p *cityPanel) refreshMetrics() {
 	if windUnit == "" {
 		windUnit = config.WindSpeedUnitKmh
 	}
-	metrics := visibleMetrics(df, p.lastData, tempUnit, windUnit, p.lm)
+	metrics := visibleMetrics(df, p.lastData, tempUnit, windUnit, p.timeFormat, p.lm)
 
 	// Detach every tile before re-adding the visible ones.
 	for _, t := range p.tiles {
@@ -1162,8 +1165,8 @@ func (p *cityPanel) startClock() {
 					loc = time.UTC
 				}
 				localT := t.In(loc)
-				timeStr := weather.FormatTime(localT, tz, p.lm)
-				dateStr := weather.FormatDate(localT, tz, p.lm)
+				timeStr := weather.FormatTimeWithFormat(localT, tz, p.lm, p.timeFormat)
+				dateStr := weather.FormatDateWithFormat(localT, tz, p.lm, p.dateFormat)
 				// Dispatch UI updates through the centralized main-thread queue
 				// instead of calling glib.IdleAdd from this worker goroutine.
 				// Calling glib.IdleAdd here crossed cgo on a goroutine whose
@@ -1193,6 +1196,13 @@ func (p *cityPanel) stopClock() {
 	}
 }
 
+// setTimeDateFormat updates the clock/date format preferences and refreshes immediately.
+func (p *cityPanel) setTimeDateFormat(tf config.TimeFormat, df config.DateFormat) {
+	p.timeFormat = config.NormalizeTimeFormat(tf)
+	p.dateFormat = config.NormalizeDateFormat(df)
+	p.refreshClock()
+}
+
 // refreshClock re-renders the time/date labels immediately from the current
 // wall-clock time in the panel's timezone.
 func (p *cityPanel) refreshClock() {
@@ -1205,8 +1215,8 @@ func (p *cityPanel) refreshClock() {
 		loc = time.UTC
 	}
 	localT := time.Now().In(loc)
-	timeStr := weather.FormatTime(localT, tz, p.lm)
-	dateStr := weather.FormatDate(localT, tz, p.lm)
+	timeStr := weather.FormatTimeWithFormat(localT, tz, p.lm, p.timeFormat)
+	dateStr := weather.FormatDateWithFormat(localT, tz, p.lm, p.dateFormat)
 	runOnUI(func() {
 		p.timeLbl.SetText(timeStr)
 		p.dateLbl.SetText(dateStr)

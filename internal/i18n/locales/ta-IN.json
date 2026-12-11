@@ -417,5 +417,17 @@
   "weather.uvIndex": "UV குறியீடு",
   "weather.visibility": "பார்வை",
   "weather.wind": "காற்று",
-  "weather.windGust": "காற்று வீச்சு"
+  "weather.windGust": "காற்று வீச்சு",
+  "settings.dateFormat.dmy": "DD/MM/YYYY (31/12/2026)",
+  "settings.dateFormat.dmyDot": "DD.MM.YYYY (31.12.2026)",
+  "settings.dateFormat.locale": "மொழி இயல்புநிலை",
+  "settings.dateFormat.mdy": "MM/DD/YYYY (12/31/2026)",
+  "settings.dateFormat.subtitle": "விட்ஜெட்டில் தேதி வரிசையைத் தேர்ந்தெடுக்கவும்.",
+  "settings.dateFormat.title": "தேதி வடிவம்",
+  "settings.dateFormat.ymd": "YYYY/MM/DD (2026/12/31)",
+  "settings.dateFormat.ymdHyphen": "YYYY-MM-DD (2026-12-31)",
+  "settings.timeFormat.12h": "12-மணி (2:30:00 PM)",
+  "settings.timeFormat.24h": "24-மணி (14:30:00)",
+  "settings.timeFormat.subtitle": "24-மணி அல்லது 12-மணி (AM/PM) கடிகாரத்தைத் தேர்ந்தெடுக்கவும்.",
+  "settings.timeFormat.title": "நேர வடிவம்"
 }

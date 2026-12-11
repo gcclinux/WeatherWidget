@@ -413,3 +413,53 @@ func TestWindowsMainImportsTZData(t *testing.T) {
 		t.Errorf("%s must import \"time/tzdata\" so Windows builds include embedded IANA timezone data", mainPath)
 	}
 }
+
+func TestFormatTimeWithFormat(t *testing.T) {
+	ts := time.Date(2026, 12, 31, 14, 5, 9, 0, time.UTC)
+
+	if got := FormatTimeWithFormat(ts, "UTC", nil, config.TimeFormat24h); got != "14:05:09" {
+		t.Errorf("24h = %q, want %q", got, "14:05:09")
+	}
+	if got := FormatTimeWithFormat(ts, "UTC", nil, config.TimeFormat12h); got != "2:05:09 PM" {
+		t.Errorf("12h = %q, want %q", got, "2:05:09 PM")
+	}
+	if got := FormatShortTimeWithFormat(ts, "UTC", config.TimeFormat24h); got != "14:05" {
+		t.Errorf("short 24h = %q, want %q", got, "14:05")
+	}
+	if got := FormatShortTimeWithFormat(ts, "UTC", config.TimeFormat12h); got != "2:05 PM" {
+		t.Errorf("short 12h = %q, want %q", got, "2:05 PM")
+	}
+}
+
+func TestFormatDateWithFormat(t *testing.T) {
+	ts := time.Date(2026, 12, 31, 14, 5, 9, 0, time.UTC)
+
+	cases := []struct {
+		df   config.DateFormat
+		want string
+	}{
+		{config.DateFormatLocale, "31/12/2026"},
+		{config.DateFormatDMY, "31/12/2026"},
+		{config.DateFormatMDY, "12/31/2026"},
+		{config.DateFormatYMD, "2026/12/31"},
+		{config.DateFormatYMDHyphen, "2026-12-31"},
+		{config.DateFormatDMYDot, "31.12.2026"},
+	}
+	for _, tc := range cases {
+		if got := FormatDateWithFormat(ts, "UTC", nil, tc.df); got != tc.want {
+			t.Errorf("FormatDateWithFormat(%q) = %q, want %q", tc.df, got, tc.want)
+		}
+	}
+}
+
+func TestSunriseSunsetDisplayWithFormat(t *testing.T) {
+	sunrise := time.Date(2026, 12, 31, 6, 45, 0, 0, time.UTC).Unix()
+	sunset := time.Date(2026, 12, 31, 17, 15, 0, 0, time.UTC).Unix()
+
+	if got := SunriseDisplayWithFormat(sunrise, "UTC", nil, config.TimeFormat12h).Value; got != "6:45 AM" {
+		t.Errorf("Sunrise 12h = %q, want %q", got, "6:45 AM")
+	}
+	if got := SunsetDisplayWithFormat(sunset, "UTC", nil, config.TimeFormat12h).Value; got != "5:15 PM" {
+		t.Errorf("Sunset 12h = %q, want %q", got, "5:15 PM")
+	}
+}

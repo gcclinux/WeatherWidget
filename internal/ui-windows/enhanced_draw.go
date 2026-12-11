@@ -122,10 +122,10 @@ func (wd *WidgetDrawer) enhancedInfoWidth(city config.CityConfig, result *weathe
 	fields := cfg.GetDisplayFields()
 	width := enhancedInfoMinWidth
 	if fields.ShowTime {
-		width = max(width, measureText(weather.FormatTime(now, city.Timezone, lm), wd.getFace(true, float64(cfg.GetFontSizeCityTime())+10))+6)
+		width = max(width, measureText(weather.FormatTimeWithFormat(now, city.Timezone, lm, cfg.TimeFormat), wd.getFace(true, float64(cfg.GetFontSizeCityTime())+10))+6)
 	}
 	if fields.ShowDate {
-		width = max(width, measureText(weather.FormatDate(now, city.Timezone, lm), wd.getFace(false, 12))+6)
+		width = max(width, measureText(weather.FormatDateWithFormat(now, city.Timezone, lm, cfg.DateFormat), wd.getFace(false, 12))+6)
 	}
 	if fields.ShowTemp {
 		temp, label := enhancedTemperature(result, cfg, lm)
@@ -254,10 +254,10 @@ func (wd *WidgetDrawer) drawEnhancedCard(dst *image.RGBA, rect image.Rectangle, 
 	descFace := wd.getFace(false, float64(cfg.GetFontSizeConditions())+3)
 	infoCenter := x + enhancedInfoLeft + infoWidth/2
 	if fields.ShowTime {
-		drawCentered(dst, weather.FormatTime(now, city.Timezone, lm), infoCenter, y+56, timeFace, enhancedWhite)
+		drawCentered(dst, weather.FormatTimeWithFormat(now, city.Timezone, lm, cfg.TimeFormat), infoCenter, y+56, timeFace, enhancedWhite)
 	}
 	if fields.ShowDate {
-		drawCentered(dst, weather.FormatDate(now, city.Timezone, lm), infoCenter, y+76, dateFace, enhancedWhite)
+		drawCentered(dst, weather.FormatDateWithFormat(now, city.Timezone, lm, cfg.DateFormat), infoCenter, y+76, dateFace, enhancedWhite)
 	}
 	if fields.ShowIcon {
 		code := weather.IconCloudy
@@ -447,8 +447,8 @@ func enhancedVisibleMetrics(fields *config.DisplayFields, data *weather.WeatherD
 			{fields.ShowDewPoint, weather.DewPointDisplay(dew, lm)},
 			{fields.ShowPressure, weather.PressureDisplay(pressure, lm)},
 			{fields.ShowUVIndex, weather.UVIndexDisplay(uv, lm)},
-			{fields.ShowSunrise, weather.SunriseDisplay(sunrise, timezone, lm)},
-			{fields.ShowSunset, weather.SunsetDisplay(sunset, timezone, lm)},
+			{fields.ShowSunrise, weather.SunriseDisplayWithFormat(sunrise, timezone, lm, cfg.TimeFormat)},
+			{fields.ShowSunset, weather.SunsetDisplayWithFormat(sunset, timezone, lm, cfg.TimeFormat)},
 			{fields.ShowClouds, weather.CloudsDisplay(clouds, lm)},
 			{fields.ShowVisibility, weather.VisibilityDisplay(vis, lm)},
 			{fields.ShowPrecipRate, weather.PrecipRateDisplay(pRate, lm)},

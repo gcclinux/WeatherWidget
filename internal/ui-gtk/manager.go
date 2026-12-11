@@ -297,6 +297,7 @@ func (m *manager) buildWindow() error {
 		p.setTintAlpha(panelAlpha(m.opacity, m.noBackground))
 		p.applyDisplayFields(m.cfg.GetDisplayFields())
 		p.applyPollutionRows(m.cfg.GetPollutionFields())
+		p.setTimeDateFormat(m.cfg.TimeFormat, m.cfg.DateFormat)
 		p.setIconSize(96)
 		vbox.PackStart(p.rootBox(), false, false, 0)
 		m.panels = append(m.panels, p)
@@ -800,6 +801,7 @@ func (m *manager) onSettingsSave(newCfg *config.Config) error {
 		for _, p := range m.panels {
 			p.applyDisplayFields(newCfg.GetDisplayFields())
 			p.applyPollutionRows(newCfg.GetPollutionFields())
+			p.setTimeDateFormat(newCfg.TimeFormat, newCfg.DateFormat)
 		}
 	}
 	m.sched.SetInterval(time.Duration(newCfg.RefreshInterval) * time.Minute)

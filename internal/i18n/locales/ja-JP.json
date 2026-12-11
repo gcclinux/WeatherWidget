@@ -417,5 +417,17 @@
   "weather.uvIndex": "UVインデックス",
   "weather.visibility": "視程",
   "weather.wind": "風速",
-  "weather.windGust": "突風"
+  "weather.windGust": "突風",
+  "settings.dateFormat.dmy": "DD/MM/YYYY (31/12/2026)",
+  "settings.dateFormat.dmyDot": "DD.MM.YYYY (31.12.2026)",
+  "settings.dateFormat.locale": "言語の既定",
+  "settings.dateFormat.mdy": "MM/DD/YYYY (12/31/2026)",
+  "settings.dateFormat.subtitle": "ウィジェットでの日付の表示順を選択します。",
+  "settings.dateFormat.title": "日付形式",
+  "settings.dateFormat.ymd": "YYYY/MM/DD (2026/12/31)",
+  "settings.dateFormat.ymdHyphen": "YYYY-MM-DD (2026-12-31)",
+  "settings.timeFormat.12h": "12時間制 (2:30:00 PM)",
+  "settings.timeFormat.24h": "24時間制 (14:30:00)",
+  "settings.timeFormat.subtitle": "24時間制または12時間制 (AM/PM) を選択します。",
+  "settings.timeFormat.title": "時刻形式"
 }

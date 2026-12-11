@@ -293,8 +293,8 @@ func simpleMetrics(fields *config.DisplayFields, data *weather.WeatherData, cfg 
 			show bool
 			item weather.MetricDisplay
 		}{
-			{fields.ShowSunrise, weather.SunriseDisplay(sunrise, timezone, lm)},
-			{fields.ShowSunset, weather.SunsetDisplay(sunset, timezone, lm)},
+			{fields.ShowSunrise, weather.SunriseDisplayWithFormat(sunrise, timezone, lm, cfg.TimeFormat)},
+			{fields.ShowSunset, weather.SunsetDisplayWithFormat(sunset, timezone, lm, cfg.TimeFormat)},
 			{fields.ShowClouds, weather.CloudsDisplay(clouds, lm)},
 			{fields.ShowVisibility, weather.VisibilityDisplay(vis, lm)},
 			{fields.ShowPrecipRate, weather.PrecipRateDisplay(precip, lm)},
@@ -351,7 +351,10 @@ func (wd *WidgetDrawer) renderSimpleView(cities []config.CityConfig, results []w
 			width = max(width, measureText(name, wd.getFace(true, float64(cfg.GetFontSizeCityTime()+4)))+16)
 		}
 		if fields.ShowTime {
-			width = max(width, measureText(weather.FormatTime(now, city.Timezone, lm), wd.getFace(true, float64(cfg.GetFontSizeCityTime()+8)))+16)
+			width = max(width, measureText(weather.FormatTimeWithFormat(now, city.Timezone, lm, cfg.TimeFormat), wd.getFace(true, float64(cfg.GetFontSizeCityTime()+8)))+16)
+		}
+		if fields.ShowDate {
+			width = max(width, measureText(weather.FormatDateWithFormat(now, city.Timezone, lm, cfg.DateFormat), wd.getFace(false, 11))+16)
 		}
 		if fields.ShowTemp {
 			_, tempStr, _, _ := simpleCardWeather(data, fields, cfg, lm)
@@ -490,11 +493,11 @@ func (wd *WidgetDrawer) drawSimpleCard(dst *image.RGBA, rect image.Rectangle, ci
 		if fields.ShowTime {
 			timeSize := cfg.GetFontSizeCityTime() + 8
 			y += max(0, timeSize+2-22)
-			drawCentered(dst, weather.FormatTime(now, city.Timezone, lm), center, y, wd.getFace(true, float64(timeSize)), text)
+			drawCentered(dst, weather.FormatTimeWithFormat(now, city.Timezone, lm, cfg.TimeFormat), center, y, wd.getFace(true, float64(timeSize)), text)
 			y += max(27, timeSize/4+15)
 		}
 		if fields.ShowDate {
-			drawCentered(dst, weather.FormatDate(now, city.Timezone, lm), center, y, wd.getFace(false, 11), text)
+			drawCentered(dst, weather.FormatDateWithFormat(now, city.Timezone, lm, cfg.DateFormat), center, y, wd.getFace(false, 11), text)
 		}
 	}
 }

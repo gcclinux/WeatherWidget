@@ -321,8 +321,14 @@ func (m *manager) runClock(cardIdx int, timezone string, stop <-chan struct{}) {
 	// wedge that froze the app); when the queue is momentarily full but we're
 	// not stopping we drop the tick — the next second re-posts.
 	postTick := func(now time.Time) {
-		timeStr := weather.FormatTime(now, timezone, m.lm)
-		dateStr := weather.FormatDate(now, timezone, m.lm)
+		var tf config.TimeFormat
+		var df config.DateFormat
+		if m.cfg != nil {
+			tf = m.cfg.TimeFormat
+			df = m.cfg.DateFormat
+		}
+		timeStr := weather.FormatTimeWithFormat(now, timezone, m.lm, tf)
+		dateStr := weather.FormatDateWithFormat(now, timezone, m.lm, df)
 		idx := cardIdx
 		tick := func() {
 			m.cardsMu.Lock()
@@ -468,7 +474,7 @@ func (m *manager) updateCard(card uintptr, d *weather.WeatherData) {
 		feelsLikeLabel, feelsStr)
 
 	// Populate the 6 metric tiles using visibleMetrics
-	metrics, slots := cardMetrics(m.viewMode == config.ViewModeSimple, df, d, tempUnit, windUnit, m.lm)
+	metrics, slots := cardMetrics(m.viewMode == config.ViewModeSimple, df, d, tempUnit, windUnit, m.cfg.TimeFormat, m.lm)
 	for i := 0; i < slots; i++ {
 		if i < len(metrics) {
 			nativeSetCardMetricTile(card, i, metrics[i].Emoji, metrics[i].Name, metrics[i].Value, true)
@@ -568,7 +574,7 @@ func (m *manager) applyCardMetricNames(card uintptr) {
 	tempUnit := m.cfg.TemperatureUnit
 	windUnit := m.cfg.WindSpeedUnit
 	df := m.cfg.GetDisplayFields()
-	metrics, slots := cardMetrics(m.viewMode == config.ViewModeSimple, df, nil, tempUnit, windUnit, m.lm)
+	metrics, slots := cardMetrics(m.viewMode == config.ViewModeSimple, df, nil, tempUnit, windUnit, m.cfg.TimeFormat, m.lm)
 	for i := 0; i < slots; i++ {
 		if i < len(metrics) {
 			nativeSetCardMetricTile(card, i, metrics[i].Emoji, metrics[i].Name, metrics[i].Value, true)
@@ -744,8 +750,14 @@ func (m *manager) manualRefresh() {
 			loc = time.UTC
 		}
 		now := time.Now().In(loc)
-		timeStr := weather.FormatTime(now, tz, m.lm)
-		dateStr := weather.FormatDate(now, tz, m.lm)
+		var tf config.TimeFormat
+		var df config.DateFormat
+		if m.cfg != nil {
+			tf = m.cfg.TimeFormat
+			df = m.cfg.DateFormat
+		}
+		timeStr := weather.FormatTimeWithFormat(now, tz, m.lm, tf)
+		dateStr := weather.FormatDateWithFormat(now, tz, m.lm, df)
 		c := card
 		ts, ds := timeStr, dateStr
 		mainQueue <- func() {

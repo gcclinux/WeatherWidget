@@ -18,7 +18,7 @@ const maxMetricTiles = 6
 // ("live", "today", "tomorrow") selects between real-time conditions (filtered
 // by the Show* toggles) and a fixed set of six forecast tiles. When d is nil
 // (no data yet) tiles are returned with "--" placeholders.
-func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, lm *i18n.LocaleManager) []weather.MetricDisplay {
+func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, timeFormat config.TimeFormat, lm *i18n.LocaleManager) []weather.MetricDisplay {
 	if df == nil {
 		df = config.DefaultDisplayFields()
 	}
@@ -28,7 +28,7 @@ func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit c
 	case "tomorrow":
 		return forecastMetrics(true, d, tempUnit, windUnit, lm)
 	}
-	return liveMetrics(df, d, windUnit, lm, maxMetricTiles)
+	return liveMetrics(df, d, windUnit, timeFormat, lm, maxMetricTiles)
 }
 
 // maxSimpleMetricLines is the number of metric lines in the simple (classic)
@@ -39,18 +39,18 @@ const maxSimpleMetricLines = 11
 // cardMetrics returns the metrics to push to a card and the number of slots
 // they fill. The enhanced view keeps the six-tile cap; the simple view in live
 // grid mode shows every selected metric (up to maxSimpleMetricLines).
-func cardMetrics(simple bool, df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, lm *i18n.LocaleManager) ([]weather.MetricDisplay, int) {
+func cardMetrics(simple bool, df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, timeFormat config.TimeFormat, lm *i18n.LocaleManager) ([]weather.MetricDisplay, int) {
 	if df == nil {
 		df = config.DefaultDisplayFields()
 	}
 	if simple {
 		if config.NormalizeGridMode(df.GridMode) == "live" {
-			return liveMetrics(df, d, windUnit, lm, maxSimpleMetricLines), maxSimpleMetricLines
+			return liveMetrics(df, d, windUnit, timeFormat, lm, maxSimpleMetricLines), maxSimpleMetricLines
 		}
 		// Forecast modes: still cover every line so leftover extras get hidden.
-		return visibleMetrics(df, d, tempUnit, windUnit, lm), maxSimpleMetricLines
+		return visibleMetrics(df, d, tempUnit, windUnit, timeFormat, lm), maxSimpleMetricLines
 	}
-	return visibleMetrics(df, d, tempUnit, windUnit, lm), maxMetricTiles
+	return visibleMetrics(df, d, tempUnit, windUnit, timeFormat, lm), maxMetricTiles
 }
 
 type metricCandidate struct {
@@ -58,7 +58,7 @@ type metricCandidate struct {
 	item weather.MetricDisplay
 }
 
-func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit config.WindSpeedUnit, lm *i18n.LocaleManager, limit int) []weather.MetricDisplay {
+func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit config.WindSpeedUnit, timeFormat config.TimeFormat, lm *i18n.LocaleManager, limit int) []weather.MetricDisplay {
 	var (
 		humidity, clouds, direction int
 		wind, gust, dew, pressure   float64
@@ -84,8 +84,8 @@ func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit conf
 		{df.ShowDewPoint, weather.DewPointDisplay(dew, lm)},
 		{df.ShowPressure, weather.PressureDisplay(pressure, lm)},
 		{df.ShowUVIndex, weather.UVIndexDisplay(uv, lm)},
-		{df.ShowSunrise, weather.SunriseDisplay(sunrise, timezone, lm)},
-		{df.ShowSunset, weather.SunsetDisplay(sunset, timezone, lm)},
+		{df.ShowSunrise, weather.SunriseDisplayWithFormat(sunrise, timezone, lm, timeFormat)},
+		{df.ShowSunset, weather.SunsetDisplayWithFormat(sunset, timezone, lm, timeFormat)},
 		{df.ShowClouds, weather.CloudsDisplay(clouds, lm)},
 		{df.ShowVisibility, weather.VisibilityDisplay(vis, lm)},
 		{df.ShowPrecipRate, weather.PrecipRateDisplay(precipRate, lm)},
