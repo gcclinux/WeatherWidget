@@ -312,6 +312,7 @@ func snapOpacity(v int) int {
 func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.CityConfig, onSaved func()) (*gtk.Box, func(), func()) {
 	vbox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 8)
 	vbox.SetMarginTop(8)
+	vbox.SetMarginBottom(8)
 	vbox.SetMarginStart(4)
 	vbox.SetMarginEnd(4)
 
