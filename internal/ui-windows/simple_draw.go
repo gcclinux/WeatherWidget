@@ -6,19 +6,67 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	"math"
 	"strings"
 	"time"
 
 	"weatherwidget/internal/config"
 	"weatherwidget/internal/i18n"
 	"weatherwidget/internal/weather"
+
+	xdraw "golang.org/x/image/draw"
+	"golang.org/x/image/font"
+	"golang.org/x/image/math/fixed"
 )
+
+func (wd *WidgetDrawer) drawSimpleFeelsLabel(dst *image.RGBA, label string, x, centerY int) {
+	const maxHeight = 42
+	var face font.Face
+	var bounds fixed.Rectangle26_6
+	for size := 9.0; size >= 5; size -= 0.5 {
+		face = wd.getFace(true, size)
+		if face == nil {
+			return
+		}
+		bounds, _ = font.BoundString(face, label)
+		if bounds.Max.X.Ceil()-bounds.Min.X.Floor() <= maxHeight {
+			break
+		}
+	}
+	minX, maxX := bounds.Min.X.Floor(), bounds.Max.X.Ceil()
+	minY, maxY := bounds.Min.Y.Floor(), bounds.Max.Y.Ceil()
+	if maxX <= minX || maxY <= minY {
+		return
+	}
+	horizontal := image.NewRGBA(image.Rect(0, 0, maxX-minX, maxY-minY))
+	drawText(horizontal, label, -minX, -minY, face, enhancedCyan)
+	rotated := image.NewRGBA(image.Rect(0, 0, horizontal.Bounds().Dy(), horizontal.Bounds().Dx()))
+	for py := 0; py < horizontal.Bounds().Dy(); py++ {
+		for px := 0; px < horizontal.Bounds().Dx(); px++ {
+			rotated.SetRGBA(py, horizontal.Bounds().Dx()-1-px, horizontal.RGBAAt(px, py))
+		}
+	}
+	height := min(maxHeight, rotated.Bounds().Dy())
+	top := centerY - height/2
+	rect := image.Rect(x, top, x+rotated.Bounds().Dx(), top+height)
+	if height < rotated.Bounds().Dy() {
+		xdraw.BiLinear.Scale(dst, rect, rotated, rotated.Bounds(), draw.Over, nil)
+	} else {
+		draw.Draw(dst, rect, rotated, image.Point{}, draw.Over)
+	}
+}
 
 func wrapDescription(text string, maxChars int) []string {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil
+	}
+	// An explicit line break (forecast title) is kept as is.
+	if strings.Contains(text, "\n") {
+		parts := strings.Split(text, "\n")
+		for i := range parts {
+			parts[i] = strings.TrimSpace(parts[i])
+		}
+		return parts
 	}
 	if maxChars <= 0 {
 		maxChars = 18
@@ -58,7 +106,7 @@ func simpleCardMetricCount(fields *config.DisplayFields) int {
 		return 6
 	default:
 		count := 0
-		for _, show := range []bool{fields.ShowHumidity, fields.ShowWind, fields.ShowWindGust, fields.ShowDewPoint, fields.ShowPressure, fields.ShowUVIndex} {
+		for _, show := range []bool{fields.ShowHumidity, fields.ShowWind, fields.ShowWindGust, fields.ShowDewPoint, fields.ShowPressure, fields.ShowUVIndex, fields.ShowSunrise, fields.ShowSunset, fields.ShowClouds, fields.ShowVisibility, fields.ShowPrecipRate} {
 			if show {
 				count++
 			}
@@ -126,39 +174,11 @@ func simpleCardWeather(data *weather.WeatherData, fields *config.DisplayFields, 
 	feelsStr = weather.FormatFeelsLike(data.FeelsLike, cfg.TemperatureUnit)
 	descStr = weather.FormatDescription(data.Description, lm)
 
-	switch fields.GridMode {
-	case "today":
-		if fc := data.Forecast; fc != nil {
-			if fc.TodayWeatherCode != 0 {
-				code, _ := weather.MapWMOCodeToWeather(fc.TodayWeatherCode)
-				iconCode = code
-			}
-			if fc.TodayTempMax != nil {
-				tempStr = weather.FormatTemperature(int(math.Round(*fc.TodayTempMax)), cfg.TemperatureUnit)
-			}
-			if fc.TodayTempMin != nil {
-				feelsStr = weather.FormatTemperature(int(math.Round(*fc.TodayTempMin)), cfg.TemperatureUnit)
-			}
-			if fc.TodaySummary != "" {
-				descStr = weather.FormatDescription(fc.TodaySummary, lm)
-			}
-		}
-	case "tomorrow":
-		if fc := data.Forecast; fc != nil {
-			if fc.TomorrowWeatherCode != 0 {
-				code, _ := weather.MapWMOCodeToWeather(fc.TomorrowWeatherCode)
-				iconCode = code
-			}
-			if fc.TomorrowTempMax != nil {
-				tempStr = weather.FormatTemperature(int(math.Round(*fc.TomorrowTempMax)), cfg.TemperatureUnit)
-			}
-			if fc.TomorrowTempMin != nil {
-				feelsStr = weather.FormatTemperature(int(math.Round(*fc.TomorrowTempMin)), cfg.TemperatureUnit)
-			}
-			if fc.TomorrowSummary != "" {
-				descStr = weather.FormatDescription(fc.TomorrowSummary, lm)
-			}
-		}
+	// The icon, temperature and feels-like stay the current conditions in every
+	// grid mode. Forecast modes show a short localized two-line title instead of
+	// the (long) forecast summary, which would widen the card.
+	if title := i18n.ForecastTitle(lm, fields.GridMode); title != "" {
+		descStr = title
 	}
 
 	return iconCode, tempStr, feelsStr, descStr
@@ -256,6 +276,37 @@ func simpleMetrics(fields *config.DisplayFields, data *weather.WeatherData, cfg 
 			}
 			list = append(list, item)
 		}
+		var clouds int
+		var vis, precip float64
+		var sunrise, sunset int64
+		var timezone string
+		if data != nil {
+			clouds, vis, sunrise, sunset = data.Clouds, data.Visibility, data.Sunrise, data.Sunset
+			if data.PrecipRate != nil {
+				precip = *data.PrecipRate
+			}
+			if !data.LocalTime.IsZero() {
+				timezone = data.LocalTime.Location().String()
+			}
+		}
+		for _, c := range []struct {
+			show bool
+			item weather.MetricDisplay
+		}{
+			{fields.ShowSunrise, weather.SunriseDisplayWithFormat(sunrise, timezone, lm, cfg.TimeFormat)},
+			{fields.ShowSunset, weather.SunsetDisplayWithFormat(sunset, timezone, lm, cfg.TimeFormat)},
+			{fields.ShowClouds, weather.CloudsDisplay(clouds, lm)},
+			{fields.ShowVisibility, weather.VisibilityDisplay(vis, lm)},
+			{fields.ShowPrecipRate, weather.PrecipRateDisplay(precip, lm)},
+		} {
+			if !c.show {
+				continue
+			}
+			if data == nil {
+				c.item.Value = "--"
+			}
+			list = append(list, c.item)
+		}
 		return list
 	}
 }
@@ -300,7 +351,10 @@ func (wd *WidgetDrawer) renderSimpleView(cities []config.CityConfig, results []w
 			width = max(width, measureText(name, wd.getFace(true, float64(cfg.GetFontSizeCityTime()+4)))+16)
 		}
 		if fields.ShowTime {
-			width = max(width, measureText(weather.FormatTime(now, city.Timezone, lm), wd.getFace(true, float64(cfg.GetFontSizeCityTime()+8)))+16)
+			width = max(width, measureText(weather.FormatTimeWithFormat(now, city.Timezone, lm, cfg.TimeFormat), wd.getFace(true, float64(cfg.GetFontSizeCityTime()+8)))+16)
+		}
+		if fields.ShowDate {
+			width = max(width, measureText(weather.FormatDateWithFormat(now, city.Timezone, lm, cfg.DateFormat), wd.getFace(false, 11))+16)
 		}
 		if fields.ShowTemp {
 			_, tempStr, _, _ := simpleCardWeather(data, fields, cfg, lm)
@@ -320,7 +374,7 @@ func (wd *WidgetDrawer) renderSimpleView(cities []config.CityConfig, results []w
 			width = max(width, measureText(m.Name+": "+m.Value, wd.getFace(false, float64(cfg.GetFontSizeConditions()+2)))+16)
 		}
 	}
-	dst := image.NewRGBA(image.Rect(0, 0, len(cities)*width+(len(cities)-1)*gap, height))
+	dst := wd.frameBuffer(len(cities)*width+(len(cities)-1)*gap, height)
 	for i, city := range cities {
 		var result *weather.WeatherResult
 		if i < len(results) {
@@ -337,7 +391,7 @@ func (wd *WidgetDrawer) drawSimpleCard(dst *image.RGBA, rect image.Rectangle, ci
 		drawSmoke(dst, rect, cfg.Opacity)
 	} else {
 		local := now.UTC()
-		if loc, err := time.LoadLocation(city.Timezone); err == nil {
+		if loc, err := weather.LoadLocationCached(city.Timezone); err == nil {
 			local = now.In(loc)
 		}
 		if bg := wd.cardBackground(rect.Dx(), rect.Dy(), weather.IsNight(local), cfg.Opacity); bg != nil {
@@ -367,7 +421,7 @@ func (wd *WidgetDrawer) drawSimpleCard(dst *image.RGBA, rect image.Rectangle, ci
 	if fields.ShowIcon || fields.ShowTemp {
 		if fields.ShowIcon {
 			local := now.UTC()
-			if loc, err := time.LoadLocation(city.Timezone); err == nil {
+			if loc, err := weather.LoadLocationCached(city.Timezone); err == nil {
 				local = now.In(loc)
 			}
 			iconX := center - 32
@@ -378,8 +432,9 @@ func (wd *WidgetDrawer) drawSimpleCard(dst *image.RGBA, rect image.Rectangle, ci
 			drawImage(dst, wd.weatherIcon(path, now), iconX, y-15, 64, 64)
 		}
 		if fields.ShowTemp {
-			drawImage(dst, wd.loadIcon("icons/thermometer.png"), center+14, y-12, 14, 35)
-			drawText(dst, feelsStr, center+8, y+43, wd.getFace(true, 14), enhancedCyan)
+			drawImage(dst, wd.loadIcon("icons/thermometer.png"), center+24, y-12, 14, 35)
+			wd.drawSimpleFeelsLabel(dst, translateNative(lm, "weather.feelsLike", "Feels Like"), center+40, y+6)
+			drawText(dst, feelsStr, center+18, y+43, wd.getFace(true, 14), enhancedCyan)
 		}
 		if fields.ShowIcon && !fields.ShowTemp {
 			y += 60
@@ -404,8 +459,12 @@ func (wd *WidgetDrawer) drawSimpleCard(dst *image.RGBA, rect image.Rectangle, ci
 			lines = []string{desc}
 		}
 		lineHeight := max(14, conditionsSize+4)
+		descColor := text
+		if (result == nil || !result.IsStale) && i18n.ForecastTitle(lm, fields.GridMode) != "" {
+			descColor = enhancedCyan // forecast title shares the feels-like colour
+		}
 		for _, line := range lines {
-			drawCentered(dst, line, center, y, wd.getFace(false, float64(conditionsSize)), text)
+			drawCentered(dst, line, center, y, wd.getFace(false, float64(conditionsSize)), descColor)
 			y += lineHeight
 		}
 		if maxDescLines > len(lines) {
@@ -434,11 +493,11 @@ func (wd *WidgetDrawer) drawSimpleCard(dst *image.RGBA, rect image.Rectangle, ci
 		if fields.ShowTime {
 			timeSize := cfg.GetFontSizeCityTime() + 8
 			y += max(0, timeSize+2-22)
-			drawCentered(dst, weather.FormatTime(now, city.Timezone, lm), center, y, wd.getFace(true, float64(timeSize)), text)
+			drawCentered(dst, weather.FormatTimeWithFormat(now, city.Timezone, lm, cfg.TimeFormat), center, y, wd.getFace(true, float64(timeSize)), text)
 			y += max(27, timeSize/4+15)
 		}
 		if fields.ShowDate {
-			drawCentered(dst, weather.FormatDate(now, city.Timezone, lm), center, y, wd.getFace(false, 11), text)
+			drawCentered(dst, weather.FormatDateWithFormat(now, city.Timezone, lm, cfg.DateFormat), center, y, wd.getFace(false, 11), text)
 		}
 	}
 }

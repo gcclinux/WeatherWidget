@@ -58,6 +58,11 @@ type simpleCityPanel struct {
 	pressureLbl  *gtk.Label
 	uvIndexLbl   *gtk.Label
 	windDirLbl   *gtk.Label
+	sunriseLbl   *gtk.Label
+	sunsetLbl    *gtk.Label
+	cloudsLbl    *gtk.Label
+	visLbl       *gtk.Label
+	precipLbl    *gtk.Label
 	errorLbl     *gtk.Label
 
 	pollutionBox  *gtk.Box
@@ -75,11 +80,13 @@ type simpleCityPanel struct {
 	lastData     *weather.WeatherData
 	lastUnit     config.TemperatureUnit
 	lastWindUnit config.WindSpeedUnit
+	timeFormat   config.TimeFormat
+	dateFormat   config.DateFormat
 	// displayFields is the current display-field selection (drives which metric
 	// lines show and whether they show live or forecast values).
 	displayFields *config.DisplayFields
-	lastIconCode string // most recently loaded icon code, for resize without re-fetch
-	iconSize     int    // current icon pixel size; 0 means default (96px)
+	lastIconCode  string // most recently loaded icon code, for resize without re-fetch
+	iconSize      int    // current icon pixel size; 0 means default (96px)
 
 	// tintAlpha is the card background alpha (0.0–1.0) used for compositing
 	// icons. When icons are loaded, their transparent pixels are filled with
@@ -241,6 +248,7 @@ func newSimpleCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	}
 	descLbl.SetHAlign(gtk.ALIGN_CENTER)
 	descLbl.SetLineWrap(true)
+	descLbl.SetJustify(gtk.JUSTIFY_CENTER) // two-line forecast title
 	sc, _ = descLbl.GetStyleContext()
 	sc.AddClass("simple-desc-label")
 	p.descLbl = descLbl
@@ -330,6 +338,19 @@ func newSimpleCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	p.uvIndexLbl = uvIndexLbl
 	root.PackStart(uvIndexLbl, false, false, 0)
 
+	// ── Sunrise, sunset, clouds, visibility, precipitation rate ──────────────
+	for _, dst := range []**gtk.Label{&p.sunriseLbl, &p.sunsetLbl, &p.cloudsLbl, &p.visLbl, &p.precipLbl} {
+		l, err := gtk.LabelNew("")
+		if err != nil {
+			return nil, err
+		}
+		l.SetHAlign(gtk.ALIGN_CENTER)
+		sc, _ = l.GetStyleContext()
+		sc.AddClass("simple-info-label")
+		*dst = l
+		root.PackStart(l, false, false, 0)
+	}
+
 	// ── Pollution rows ───────────────────────────────────────────────────────
 	// A vertical container for the per-metric icon+value rows. The reusable
 	// rows are created once here (one per weather.PollutionMetric) and reused
@@ -412,10 +433,10 @@ func (p *simpleCityPanel) update(d *weather.WeatherData, tempUnit config.Tempera
 	p.errorLbl.Hide()
 
 	p.cityLbl.SetText(d.CityName + ", " + d.Region)
-	// Header values: real-time, or the day's forecast in a forecast grid mode.
+	// Header values are always the current conditions; a forecast grid mode only swaps the description for the forecast title.
 	headIcon, temp, _, desc := headlineValues(p.displayFields, d, tempUnit, p.lm)
 	p.tempLbl.SetText(temp)
-	p.descLbl.SetText(desc)
+	p.setDesc(desc)
 
 	// Metric lines (live conditions or forecast, per Grid Content).
 	p.refreshMetrics()
@@ -575,11 +596,26 @@ func (p *simpleCityPanel) applyDisplayFields(df *config.DisplayFields) {
 
 	p.displayFields = df
 	p.refreshMetrics()
-	// Header values depend on the grid mode (forecast vs live).
+	// Header description depends on the grid mode (forecast title vs live).
 	if p.lastData != nil {
 		_, temp, _, desc := headlineValues(df, p.lastData, p.lastUnit, p.lm)
 		p.tempLbl.SetText(temp)
-		p.descLbl.SetText(desc)
+		p.setDesc(desc)
+	}
+}
+
+// setDesc sets the description label. In a forecast grid mode the text is the
+// localized forecast title, which takes the feels-like blue via a CSS class.
+func (p *simpleCityPanel) setDesc(desc string) {
+	p.descLbl.SetText(desc)
+	sc, err := p.descLbl.GetStyleContext()
+	if err != nil {
+		return
+	}
+	if p.displayFields != nil && i18n.ForecastTitle(p.lm, config.NormalizeGridMode(p.displayFields.GridMode)) != "" {
+		sc.AddClass("simple-forecast-title")
+	} else {
+		sc.RemoveClass("simple-forecast-title")
 	}
 }
 
@@ -610,7 +646,7 @@ func (p *simpleCityPanel) refreshMetrics() {
 	p.windDirLbl.SetText("")
 
 	if config.NormalizeGridMode(df.GridMode) != "live" {
-		for i, m := range visibleMetrics(df, p.lastData, p.lastUnit, windUnit, p.lm) {
+		for i, m := range visibleMetrics(df, p.lastData, p.lastUnit, windUnit, p.timeFormat, p.lm) {
 			if i < len(lines) {
 				set(lines[i], m)
 			}
@@ -620,6 +656,9 @@ func (p *simpleCityPanel) refreshMetrics() {
 		}
 		setVisible(p.windRowBox, true)
 		setVisible(p.windDirLbl, false)
+		for _, l := range p.extraLines() {
+			setVisible(l, false)
+		}
 		return
 	}
 
@@ -630,6 +669,19 @@ func (p *simpleCityPanel) refreshMetrics() {
 		set(p.dewPointLbl, weather.DewPointDisplay(d.DewPoint, p.lm))
 		set(p.pressureLbl, weather.PressureDisplay(d.Pressure, p.lm))
 		set(p.uvIndexLbl, weather.UVIndexDisplay(d.UVIndex, p.lm))
+		tz := ""
+		if !d.LocalTime.IsZero() {
+			tz = d.LocalTime.Location().String()
+		}
+		var precip float64
+		if d.PrecipRate != nil {
+			precip = *d.PrecipRate
+		}
+		set(p.sunriseLbl, weather.SunriseDisplayWithFormat(d.Sunrise, tz, p.lm, p.timeFormat))
+		set(p.sunsetLbl, weather.SunsetDisplayWithFormat(d.Sunset, tz, p.lm, p.timeFormat))
+		set(p.cloudsLbl, weather.CloudsDisplay(d.Clouds, p.lm))
+		set(p.visLbl, weather.VisibilityDisplay(d.Visibility, p.lm))
+		set(p.precipLbl, weather.PrecipRateDisplay(precip, p.lm))
 	}
 	setVisible(p.humidLbl, df.ShowHumidity)
 	setVisible(p.windLbl, df.ShowWind)
@@ -639,6 +691,17 @@ func (p *simpleCityPanel) refreshMetrics() {
 	setVisible(p.dewPointLbl, df.ShowDewPoint)
 	setVisible(p.pressureLbl, df.ShowPressure)
 	setVisible(p.uvIndexLbl, df.ShowUVIndex)
+	setVisible(p.sunriseLbl, df.ShowSunrise)
+	setVisible(p.sunsetLbl, df.ShowSunset)
+	setVisible(p.cloudsLbl, df.ShowClouds)
+	setVisible(p.visLbl, df.ShowVisibility)
+	setVisible(p.precipLbl, df.ShowPrecipRate)
+}
+
+// extraLines returns the live-only metric labels (sunrise, sunset, clouds,
+// visibility, precipitation rate) shown below the classic six lines.
+func (p *simpleCityPanel) extraLines() []*gtk.Label {
+	return []*gtk.Label{p.sunriseLbl, p.sunsetLbl, p.cloudsLbl, p.visLbl, p.precipLbl}
 }
 
 // loadIcon tries to load the weather icon from embedded assets at the given
@@ -857,8 +920,8 @@ func (p *simpleCityPanel) startClock() {
 					loc = time.UTC
 				}
 				localT := t.In(loc)
-				timeStr := weather.FormatTime(localT, tz, p.lm)
-				dateStr := weather.FormatDate(localT, tz, p.lm)
+				timeStr := weather.FormatTimeWithFormat(localT, tz, p.lm, p.timeFormat)
+				dateStr := weather.FormatDateWithFormat(localT, tz, p.lm, p.dateFormat)
 				// Dispatch through the centralized main-thread queue instead of
 				// calling glib.IdleAdd from this worker goroutine (see uidispatch.go).
 				ts, ds := timeStr, dateStr
@@ -883,6 +946,13 @@ func (p *simpleCityPanel) stopClock() {
 	}
 }
 
+// setTimeDateFormat updates the clock/date format preferences and refreshes immediately.
+func (p *simpleCityPanel) setTimeDateFormat(tf config.TimeFormat, df config.DateFormat) {
+	p.timeFormat = config.NormalizeTimeFormat(tf)
+	p.dateFormat = config.NormalizeDateFormat(df)
+	p.refreshClock()
+}
+
 // refreshClock re-renders the time/date labels immediately from the current
 // wall-clock time in the panel's timezone.
 func (p *simpleCityPanel) refreshClock() {
@@ -895,8 +965,8 @@ func (p *simpleCityPanel) refreshClock() {
 		loc = time.UTC
 	}
 	localT := time.Now().In(loc)
-	timeStr := weather.FormatTime(localT, tz, p.lm)
-	dateStr := weather.FormatDate(localT, tz, p.lm)
+	timeStr := weather.FormatTimeWithFormat(localT, tz, p.lm, p.timeFormat)
+	dateStr := weather.FormatDateWithFormat(localT, tz, p.lm, p.dateFormat)
 	runOnUI(func() {
 		p.timeLbl.SetText(timeStr)
 		p.dateLbl.SetText(dateStr)

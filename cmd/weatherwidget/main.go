@@ -14,6 +14,7 @@ import (
 	// so time.LoadLocation resolves city timezones on PCs without Go installed.
 	_ "time/tzdata"
 
+	"weatherwidget/internal/telemetry"
 	uiwindows "weatherwidget/internal/ui-windows"
 )
 
@@ -42,6 +43,8 @@ func main() {
 			log.Printf("failed to open debug log file: %v", err)
 		}
 	}
+
+	telemetry.SetAppVersion(version)
 
 	if err := uiwindows.Run(appDataDir, *settingsFlag); err != nil {
 		log.Fatalf("failed to start WeatherWidget: %v", err)

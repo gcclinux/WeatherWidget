@@ -74,21 +74,21 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
     NSTextField *nativeLbl = [NSTextField labelWithString:native ?: @""];
     nativeLbl.font = [NSFont boldSystemFontOfSize:14];
     nativeLbl.textColor = [NSColor whiteColor];
-    nativeLbl.frame = NSMakeRect(68, 30, 170, 20);
+    nativeLbl.frame = NSMakeRect(68, 30, 248, 20);
     [self addSubview:nativeLbl];
 
     // English name (secondary).
     NSTextField *engLbl = [NSTextField labelWithString:english ?: @""];
     engLbl.font = [NSFont systemFontOfSize:11];
     engLbl.textColor = [NSColor colorWithWhite:0.72 alpha:1.0];
-    engLbl.frame = NSMakeRect(68, 12, 170, 16);
+    engLbl.frame = NSMakeRect(68, 12, 248, 16);
     [self addSubview:engLbl];
 
     // Selection check mark (top-right).
     _checkLbl = [[NSTextField labelWithString:@"✓"] retain];
     _checkLbl.font = [NSFont boldSystemFontOfSize:14];
     _checkLbl.textColor = [NSColor colorWithRed:0.22 green:0.60 blue:1.0 alpha:1.0];
-    _checkLbl.frame = NSMakeRect(238, 30, 20, 20);
+    _checkLbl.frame = NSMakeRect(324, 30, 20, 20);
     _checkLbl.hidden = YES;
     [self addSubview:_checkLbl];
 
@@ -169,6 +169,7 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
 
 // Widget tab — grid content & display fields
 @property (nonatomic, strong) NSPopUpButton *gridModePop;
+@property (nonatomic, strong) NSTextField *gridMetricCount;
 @property (nonatomic, strong) NSButton *dfCity;
 @property (nonatomic, strong) NSButton *dfIcon;
 @property (nonatomic, strong) NSButton *dfTemp;
@@ -238,9 +239,12 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
 @property (nonatomic, strong) NSTextField   *opacityLabel;
 @property (nonatomic, strong) NSButton      *noBgCheck;
 @property (nonatomic, strong) NSButton      *autostartCheck;
+@property (nonatomic, strong) NSButton      *telemetryOptOutCheck;
 @property (nonatomic, strong) NSButton      *iconThemeNew;
 @property (nonatomic, strong) NSButton      *iconThemeOriginal;
 @property (nonatomic, strong) NSPopUpButton *cornerPosPop;
+@property (nonatomic, strong) NSPopUpButton *timeFormatPop;
+@property (nonatomic, strong) NSPopUpButton *dateFormatPop;
 @property (nonatomic, assign) BOOL          placementChanged;
 @property (nonatomic, strong) NSTextField   *posXField;
 @property (nonatomic, strong) NSTextField   *posYField;
@@ -267,7 +271,7 @@ static WWSettingsController *g_settingsController = nil;
 }
 
 - (instancetype)initWithJSON:(NSString *)json strings:(NSString *)stringsJSON languages:(NSString *)langsJSON {
-    NSRect frame = NSMakeRect(0, 0, 620, 720);
+    NSRect frame = NSMakeRect(0, 0, 820, 720);
     NSWindowStyleMask style =
         NSWindowStyleMaskTitled |
         NSWindowStyleMaskClosable |
@@ -281,7 +285,7 @@ static WWSettingsController *g_settingsController = nil;
         defer:NO];
     panel.title = @"WeatherWidget Settings";
     panel.releasedWhenClosed = NO;
-    panel.minSize = NSMakeSize(560, 560);
+    panel.minSize = NSMakeSize(740, 560);
 
     self = [super initWithWindow:panel];
     if (!self) return nil;
@@ -382,7 +386,7 @@ static WWSettingsController *g_settingsController = nil;
     scroll.drawsBackground = NO;
     scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 
-    NSView *doc = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 560, docHeight)];
+    NSView *doc = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 760, docHeight)];
     build(doc);
     scroll.documentView = doc;
     // Scroll to top.
@@ -398,7 +402,7 @@ static WWSettingsController *g_settingsController = nil;
     // Localized window title (strings are available now, unlike in init).
     self.window.title = [self L:@"settings.title" fallback:@"WeatherWidget Settings"];
 
-    _tabView = [[NSTabView alloc] initWithFrame:NSMakeRect(12, 52, 596, 656)];
+    _tabView = [[NSTabView alloc] initWithFrame:NSMakeRect(12, 52, 796, 656)];
     _tabView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [content addSubview:_tabView];
 
@@ -420,14 +424,14 @@ static WWSettingsController *g_settingsController = nil;
     NSButton *saveBtn = [NSButton buttonWithTitle:[self L:@"settings.save" fallback:@"Save"]
         target:self action:@selector(onSave:)];
     saveBtn.keyEquivalent = @"\r";
-    saveBtn.frame = NSMakeRect(520, 14, 88, 28);
+    saveBtn.frame = NSMakeRect(720, 14, 88, 28);
     saveBtn.autoresizingMask = NSViewMinXMargin;
     [content addSubview:saveBtn];
 
     NSButton *cancelBtn = [NSButton buttonWithTitle:[self L:@"settings.cancel" fallback:@"Cancel"]
         target:self action:@selector(onCancel:)];
     cancelBtn.keyEquivalent = @"\033";
-    cancelBtn.frame = NSMakeRect(424, 14, 88, 28);
+    cancelBtn.frame = NSMakeRect(624, 14, 88, 28);
     cancelBtn.autoresizingMask = NSViewMinXMargin;
     [content addSubview:cancelBtn];
 }
@@ -455,7 +459,7 @@ static NSString *wwMaskApiKey(NSString *key) {
         CGFloat y = docH - 34;
 
         [doc addSubview:[s label:[s L:@"settings.provider.label" fallback:@"Provider"] frame:NSMakeRect(16, y, 72, 20) bold:NO]];
-        s.providerPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(92, y - 2, 322, 26) pullsDown:NO];
+        s.providerPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(92, y - 2, 522, 26) pullsDown:NO];
         [s.providerPop addItemsWithTitles:@[@"EasyWeatherWidget (Pro)", @"OpenWeatherMap (Free)"]];
         s.providerPop.target = s;
         s.providerPop.action = @selector(onProviderChanged:);
@@ -463,21 +467,21 @@ static NSString *wwMaskApiKey(NSString *key) {
 
         s.getApiBtn = [NSButton buttonWithTitle:[s L:@"settings.provider.getProApi" fallback:@"Get PRO API"]
             target:s action:@selector(onGetApiClicked:)];
-        s.getApiBtn.frame = NSMakeRect(422, y - 2, 138, 26);
+        s.getApiBtn.frame = NSMakeRect(622, y - 2, 138, 26);
         [doc addSubview:s.getApiBtn];
         y -= 40;
 
         [doc addSubview:[s label:[s L:@"settings.provider.apiKeyLabel" fallback:@"API Key"] frame:NSMakeRect(16, y, 72, 20) bold:NO]];
 
         // Hidden (masked with bullets) by default:
-        s.apiKeySecureField = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(92, y - 2, 286, 24)];
+        s.apiKeySecureField = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(92, y - 2, 486, 24)];
         s.apiKeySecureField.placeholderString = [s L:@"settings.provider.apiKeyPlaceholder" fallback:@"API Key"];
         s.apiKeySecureField.delegate = s;
         s.apiKeySecureField.hidden = NO;
         [doc addSubview:s.apiKeySecureField];
 
         // Plain text field (revealed when eye button is clicked):
-        s.apiKeyField = [[NSTextField alloc] initWithFrame:NSMakeRect(92, y - 2, 286, 24)];
+        s.apiKeyField = [[NSTextField alloc] initWithFrame:NSMakeRect(92, y - 2, 486, 24)];
         s.apiKeyField.placeholderString = [s L:@"settings.provider.apiKeyPlaceholder" fallback:@"API Key"];
         s.apiKeyField.delegate = s;
         s.apiKeyField.hidden = YES;
@@ -485,13 +489,13 @@ static NSString *wwMaskApiKey(NSString *key) {
 
         // Eye toggle button:
         s.toggleApiKeyBtn = [NSButton buttonWithTitle:@"" target:s action:@selector(onToggleApiKeyVisibility:)];
-        s.toggleApiKeyBtn.frame = NSMakeRect(382, y - 2, 32, 26);
+        s.toggleApiKeyBtn.frame = NSMakeRect(582, y - 2, 32, 26);
         [s updateToggleApiKeyBtnIcon];
         [doc addSubview:s.toggleApiKeyBtn];
 
         s.checkConnBtn = [NSButton buttonWithTitle:[s L:@"settings.provider.checkConnection" fallback:@"Check Connection"]
             target:s action:@selector(onCheckConnectionClicked:)];
-        s.checkConnBtn.frame = NSMakeRect(422, y - 2, 138, 26);
+        s.checkConnBtn.frame = NSMakeRect(622, y - 2, 138, 26);
         [doc addSubview:s.checkConnBtn];
         y -= 40;
 
@@ -505,7 +509,7 @@ static NSString *wwMaskApiKey(NSString *key) {
         NSTextField *note = [s sublabel:
             [s L:@"settings.provider.note"
               fallback:@"Note:\nFree = 120 minutes refresh rate (limited).\nPro = 10 minutes refresh rate (unlimited)."]
-            frame:NSMakeRect(16, y - 44, 544, 56)];
+            frame:NSMakeRect(16, y - 44, 744, 56)];
         [doc addSubview:note];
         y -= 64;
 
@@ -517,7 +521,7 @@ static NSString *wwMaskApiKey(NSString *key) {
         NSString *apiKey = api[@"apiKey"] ?: @"";
         BOOL isProKey = [provider isEqualToString:@"easyweatherwidget"] && apiKey.length == 36;
 
-        NSView *card = [[NSView alloc] initWithFrame:NSMakeRect(16, y - 96, 544, 96)];
+        NSView *card = [[NSView alloc] initWithFrame:NSMakeRect(16, y - 96, 744, 96)];
         card.wantsLayer = YES;
         card.layer.cornerRadius = 8;
         card.layer.borderWidth = 1.0;
@@ -526,7 +530,7 @@ static NSString *wwMaskApiKey(NSString *key) {
 
         NSTextField *cardTitle = [s label:
             [s L:@"settings.provider.apiKeyActivation.title" fallback:@"Your Pro API Key"]
-            frame:NSMakeRect(12, 68, 520, 20) bold:YES];
+            frame:NSMakeRect(12, 68, 720, 20) bold:YES];
         [card addSubview:cardTitle];
 
         NSString *initialKeyStr = s.apiKeyVisible ? apiKey : wwMaskApiKey(apiKey);
@@ -534,7 +538,7 @@ static NSString *wwMaskApiKey(NSString *key) {
         keyLbl.font = [NSFont fontWithName:@"Menlo" size:12] ?: [NSFont systemFontOfSize:12];
         keyLbl.textColor = [NSColor whiteColor];
         keyLbl.selectable = YES;
-        keyLbl.frame = NSMakeRect(12, 46, 520, 18);
+        keyLbl.frame = NSMakeRect(12, 46, 720, 18);
         [card addSubview:keyLbl];
         s.activationKeyLbl = keyLbl;
 
@@ -542,7 +546,7 @@ static NSString *wwMaskApiKey(NSString *key) {
             [s L:@"settings.provider.apiKeyActivation.message"
               fallback:@"Keep this key safe. It is, or will be, activated once your subscription is "
                         "confirmed and will be disabled if the subscription is cancelled."]
-            frame:NSMakeRect(12, 6, 520, 36)];
+            frame:NSMakeRect(12, 6, 720, 36)];
         [card addSubview:msg];
 
         card.hidden = !isProKey;
@@ -554,13 +558,13 @@ static NSString *wwMaskApiKey(NSString *key) {
         NSTextField *proNote = [s sublabel:
             [s L:@"settings.provider.proFeaturesNote"
               fallback:@"🍃 Always-On Desktop Air Quality & UV Monitor (Pro): Track live PM2.5, Wildfire Smoke, Smog (NO₂, O₃) & AQI across up to 5 cities with 10-min updates — ideal for runners, families, and allergy/asthma care."]
-            frame:NSMakeRect(16, y - 50, 544, 48)];
+            frame:NSMakeRect(16, y - 50, 744, 48)];
         proNote.textColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:1.0]; // #38bdf8
         [doc addSubview:proNote];
         y -= 62;
 
         // ── Testing notice banner (Free cities / free key note) ───────────────────
-        NSView *testBox = [[NSView alloc] initWithFrame:NSMakeRect(16, y - 72, 544, 72)];
+        NSView *testBox = [[NSView alloc] initWithFrame:NSMakeRect(16, y - 72, 744, 72)];
         testBox.wantsLayer = YES;
         testBox.layer.cornerRadius = 8;
         testBox.layer.borderWidth = 1.0;
@@ -569,21 +573,21 @@ static NSString *wwMaskApiKey(NSString *key) {
 
         NSTextField *testTitle = [s label:
             [NSString stringWithFormat:@"🧪 %@", [s L:@"settings.provider.testingNotice.title" fallback:@"Testing Access (Pro API Key)"]]
-            frame:NSMakeRect(12, 46, 520, 20) bold:YES];
+            frame:NSMakeRect(12, 46, 720, 20) bold:YES];
         testTitle.textColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:1.0];
         [testBox addSubview:testTitle];
 
         NSTextField *testMsg = [s sublabel:
             [s L:@"settings.provider.testingNotice.message"
               fallback:@"For testing purposes we have added 3 selected cities (London (GB), New York (US) & Amsterdam (NL)) with full access to all features using Pro API key = free. The API key = free provides access to all available features and data in the app for all of these 3 selected cities."]
-            frame:NSMakeRect(12, 6, 520, 38)];
+            frame:NSMakeRect(12, 6, 720, 38)];
         testMsg.textColor = [NSColor colorWithRed:0.89 green:0.91 blue:0.94 alpha:1.0];
         [testBox addSubview:testMsg];
 
         [doc addSubview:testBox];
         [testBox release];
     }];
-    scroll.frame = NSMakeRect(0, 0, 572, 600);
+    scroll.frame = NSMakeRect(0, 0, 772, 600);
     item.view = scroll;
     return item;
 }
@@ -803,7 +807,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         // ── Clickable Demo Mode Banner (when no API key is configured) ────────
         if (!hasLic) {
-            NSView *banner = [[NSView alloc] initWithFrame:NSMakeRect(16, y - 98, 524, 116)];
+            NSView *banner = [[NSView alloc] initWithFrame:NSMakeRect(16, y - 98, 724, 116)];
             banner.wantsLayer = YES;
             banner.layer.cornerRadius = 10;
             banner.layer.borderWidth = 1.5;
@@ -812,26 +816,26 @@ static NSImage *wwEyeImage(BOOL slash) {
 
             NSTextField *bTitle = [s label:
                 [s L:@"settings.locations.demoBanner.title" fallback:@"🔒 Demo Mode Active (Showing 3 Preview Cities)"]
-                frame:NSMakeRect(12, 88, 500, 20) bold:YES];
+                frame:NSMakeRect(12, 88, 700, 20) bold:YES];
             bTitle.textColor = [NSColor colorWithRed:0.98 green:0.75 blue:0.14 alpha:1.0];
             [banner addSubview:bTitle];
 
             NSTextField *bSub = [s sublabel:
                 [s L:@"settings.locations.demoBanner.subtitle" fallback:@"To unlock custom cities, choose an option below:"]
-                frame:NSMakeRect(12, 68, 500, 18)];
+                frame:NSMakeRect(12, 68, 700, 18)];
             [banner addSubview:bSub];
 
             NSButton *proBtn = [NSButton buttonWithTitle:
                 [s L:@"settings.locations.demoBanner.proBtn" fallback:@"⚡ Get an Instant Pro Key ($1.99/mo)"]
                 target:s action:@selector(onDemoBannerPro:)];
-            proBtn.frame = NSMakeRect(12, 38, 500, 26);
+            proBtn.frame = NSMakeRect(12, 38, 700, 26);
             proBtn.bezelStyle = NSBezelStyleRounded;
             [banner addSubview:proBtn];
 
             NSButton *freeBtn = [NSButton buttonWithTitle:
                 [s L:@"settings.locations.demoBanner.freeBtn" fallback:@"Enter a Free OpenWeatherMap Key in Data Provider"]
                 target:s action:@selector(onDemoBannerFree:)];
-            freeBtn.frame = NSMakeRect(12, 8, 500, 26);
+            freeBtn.frame = NSMakeRect(12, 8, 700, 26);
             freeBtn.bezelStyle = NSBezelStyleRounded;
             [banner addSubview:freeBtn];
 
@@ -843,16 +847,16 @@ static NSImage *wwEyeImage(BOOL slash) {
         [doc addSubview:[s label:[s L:@"settings.locations.savedTitle" fallback:@"Saved Cities"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
         y -= 22;
         [doc addSubview:[s sublabel:[s L:@"settings.locations.savedSubtitle" fallback:@"Manage your tracked locations (1\u20135 cities)."]
-            frame:NSMakeRect(16, y, 520, 18)]];
+            frame:NSMakeRect(16, y, 720, 18)]];
         y -= 8;
 
         // City list inside its own scroll view.
-        NSScrollView *listScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(16, y - 190, 524, 188)];
+        NSScrollView *listScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(16, y - 190, 724, 188)];
         listScroll.hasVerticalScroller = YES;
         listScroll.borderType = NSBezelBorder;
         listScroll.drawsBackground = NO;
 
-        s.cityListStack = [[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 506, 188)];
+        s.cityListStack = [[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 706, 188)];
         s.cityListStack.orientation = NSUserInterfaceLayoutOrientationVertical;
         s.cityListStack.alignment = NSLayoutAttributeLeading;
         s.cityListStack.spacing = 4;
@@ -867,7 +871,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         // Name row: entry + Auto-Fill button side by side.
         [doc addSubview:[s label:[s L:@"settings.locations.nameLabel" fallback:@"Name"] frame:NSMakeRect(16, y, 90, 20) bold:NO]];
-        s.addNameField = [[NSTextField alloc] initWithFrame:NSMakeRect(110, y - 2, 310, 24)];
+        s.addNameField = [[NSTextField alloc] initWithFrame:NSMakeRect(110, y - 2, 510, 24)];
         s.addNameField.placeholderString = [s L:@"settings.locations.namePlaceholder" fallback:@"City name"];
         s.addNameField.delegate = s;
         s.addNameField.target = s;
@@ -877,7 +881,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         NSButton *searchBtn = [NSButton buttonWithTitle:[s L:@"settings.locations.searchBtn" fallback:@"Auto-Fill"]
             target:s action:@selector(onSearchCity:)];
-        searchBtn.frame = NSMakeRect(426, y - 2, 114, 26);
+        searchBtn.frame = NSMakeRect(626, y - 2, 114, 26);
         searchBtn.toolTip = [s L:@"settings.locations.searchBtn" fallback:@"Auto-Fill"];
         if (!hasLic) searchBtn.enabled = NO;
         s.searchCityBtn = searchBtn;
@@ -886,7 +890,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         // Region, Country row (manual entry — required).
         [doc addSubview:[s label:[s L:@"settings.locations.regionLabel" fallback:@"Region, Country"] frame:NSMakeRect(16, y, 90, 20) bold:NO]];
-        s.addRegionField = [[NSTextField alloc] initWithFrame:NSMakeRect(110, y - 2, 430, 24)];
+        s.addRegionField = [[NSTextField alloc] initWithFrame:NSMakeRect(110, y - 2, 630, 24)];
         s.addRegionField.placeholderString = [s L:@"settings.locations.regionPlaceholder" fallback:@"Region, Country (e.g.  CA, US)"];
         s.addRegionField.delegate = s;
         if (!hasLic) s.addRegionField.enabled = NO;
@@ -895,13 +899,13 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         // Coordinates row (populated by Auto-Fill; read-only).
         [doc addSubview:[s label:[s L:@"settings.locations.latLabel" fallback:@"Latitude"] frame:NSMakeRect(16, y, 90, 20) bold:NO]];
-        s.addLatField = [[NSTextField alloc] initWithFrame:NSMakeRect(110, y - 2, 200, 24)];
+        s.addLatField = [[NSTextField alloc] initWithFrame:NSMakeRect(110, y - 2, 300, 24)];
         s.addLatField.placeholderString = [s L:@"settings.locations.latPlaceholder" fallback:@"Latitude (optional)"];
         s.addLatField.editable = NO;
         s.addLatField.selectable = YES;
         [doc addSubview:s.addLatField];
-        [doc addSubview:[s label:[s L:@"settings.locations.lonLabel" fallback:@"Longitude"] frame:NSMakeRect(320, y, 80, 20) bold:NO]];
-        s.addLonField = [[NSTextField alloc] initWithFrame:NSMakeRect(400, y - 2, 140, 24)];
+        [doc addSubview:[s label:[s L:@"settings.locations.lonLabel" fallback:@"Longitude"] frame:NSMakeRect(420, y, 80, 20) bold:NO]];
+        s.addLonField = [[NSTextField alloc] initWithFrame:NSMakeRect(500, y - 2, 240, 24)];
         s.addLonField.placeholderString = [s L:@"settings.locations.lonPlaceholder" fallback:@"Longitude (optional)"];
         s.addLonField.editable = NO;
         s.addLonField.selectable = YES;
@@ -910,7 +914,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         // Timezone row (populated by Auto-Fill; read-only).
         [doc addSubview:[s label:[s L:@"settings.locations.tzLabel" fallback:@"Timezone"] frame:NSMakeRect(16, y, 90, 20) bold:NO]];
-        s.addTZField = [[NSTextField alloc] initWithFrame:NSMakeRect(110, y - 2, 430, 24)];
+        s.addTZField = [[NSTextField alloc] initWithFrame:NSMakeRect(110, y - 2, 630, 24)];
         s.addTZField.placeholderString = [s L:@"settings.locations.tzPlaceholder" fallback:@"America/Los_Angeles"];
         s.addTZField.editable = NO;
         s.addTZField.selectable = YES;
@@ -919,7 +923,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         // Search-feedback / status label.
         s.searchStatusLbl = [NSTextField labelWithString:@""];
-        s.searchStatusLbl.frame = NSMakeRect(16, y, 420, 18);
+        s.searchStatusLbl.frame = NSMakeRect(16, y, 620, 18);
         s.searchStatusLbl.font = [NSFont systemFontOfSize:11];
         s.searchStatusLbl.textColor = [NSColor secondaryLabelColor];
         [doc addSubview:s.searchStatusLbl];
@@ -929,12 +933,12 @@ static NSImage *wwEyeImage(BOOL slash) {
         NSButton *addBtn = [NSButton buttonWithTitle:[NSString stringWithFormat:@"\uff0b %@",
             [s L:@"settings.locations.addBtn" fallback:@"Add City"]]
             target:s action:@selector(onAddCity:)];
-        addBtn.frame = NSMakeRect(436, y, 104, 28);
+        addBtn.frame = NSMakeRect(636, y, 104, 28);
         addBtn.enabled = NO; // enabled dynamically by -updateAddCityBtn
         s.addCityBtn = addBtn;
         [doc addSubview:addBtn];
     }];
-    scroll.frame = NSMakeRect(0, 0, 572, 600);
+    scroll.frame = NSMakeRect(0, 0, 772, 600);
     item.view = scroll;
     return item;
 }
@@ -1224,32 +1228,32 @@ static NSImage *wwEyeImage(BOOL slash) {
         NSString *name = city[@"name"] ?: @"";
         NSString *region = city[@"region"] ?: @"";
 
-        NSView *row = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 494, 26)];
+        NSView *row = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 694, 26)];
         row.translatesAutoresizingMaskIntoConstraints = NO;
-        [row.widthAnchor constraintEqualToConstant:494].active = YES;
+        [row.widthAnchor constraintEqualToConstant:694].active = YES;
         [row.heightAnchor constraintEqualToConstant:26].active = YES;
 
         NSTextField *lbl = [NSTextField labelWithString:
             [NSString stringWithFormat:@"%@, %@", name, region]];
-        lbl.frame = NSMakeRect(4, 3, 320, 20);
+        lbl.frame = NSMakeRect(4, 3, 520, 20);
         lbl.font = [NSFont boldSystemFontOfSize:12];
         [row addSubview:lbl];
 
         NSButton *upBtn = [NSButton buttonWithTitle:@"▲" target:self action:@selector(onCityUp:)];
         upBtn.tag = i;
-        upBtn.frame = NSMakeRect(330, 1, 34, 24);
+        upBtn.frame = NSMakeRect(530, 1, 34, 24);
         upBtn.enabled = hasLicense && (i > 0);
         [row addSubview:upBtn];
 
         NSButton *downBtn = [NSButton buttonWithTitle:@"▼" target:self action:@selector(onCityDown:)];
         downBtn.tag = i;
-        downBtn.frame = NSMakeRect(368, 1, 34, 24);
+        downBtn.frame = NSMakeRect(568, 1, 34, 24);
         downBtn.enabled = hasLicense && (i < count - 1);
         [row addSubview:downBtn];
 
         NSButton *delBtn = [NSButton buttonWithTitle:@"🗑" target:self action:@selector(onCityDelete:)];
         delBtn.tag = i;
-        delBtn.frame = NSMakeRect(406, 1, 40, 24);
+        delBtn.frame = NSMakeRect(606, 1, 40, 24);
         delBtn.enabled = hasLicense && (count > 1);
         [row addSubview:delBtn];
 
@@ -1392,14 +1396,14 @@ static NSImage *wwEyeImage(BOOL slash) {
         [doc addSubview:[s label:[s L:@"settings.display.title" fallback:@"Panel Display"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
         y -= 20;
         [doc addSubview:[s sublabel:[s L:@"settings.display.subtitle" fallback:@"Choose which elements appear on each city panel."]
-            frame:NSMakeRect(16, y, 520, 18)]];
+            frame:NSMakeRect(16, y, 720, 18)]];
         y -= 28;
 
         // ── Grid Content (Profile) Selector ──
         [doc addSubview:[s label:[s L:@"settings.gridMode.title" fallback:@"Grid Content"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
         y -= 20;
         [doc addSubview:[s sublabel:[s L:@"settings.gridMode.subtitle" fallback:@"Choose what the 6-tile metrics grid displays."]
-            frame:NSMakeRect(16, y, 520, 18)]];
+            frame:NSMakeRect(16, y, 720, 18)]];
         y -= 28;
 
         s.gridModePop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(16, y - 2, 320, 26) pullsDown:NO];
@@ -1413,9 +1417,13 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         // ── Weather Metrics ──
         [doc addSubview:[s label:[s L:@"settings.display.weatherMetrics" fallback:@"Weather Metrics"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
+        s.gridMetricCount = [s label:@"" frame:NSMakeRect(330, y, 90, 20) bold:YES];
+        s.gridMetricCount.textColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:1.0];
+        s.gridMetricCount.toolTip = [s L:@"settings.gridMode.metricLimit" fallback:@"The enhanced grid displays up to six selected metrics. Deselect one to choose another."];
+        [doc addSubview:s.gridMetricCount];
         y -= 26;
 
-        CGFloat colW = 130, rowH = 26;
+        CGFloat colW = 181, rowH = 26;
         CGFloat cx0 = 16;
         s.dfCity       = [s checkbox:[s L:@"settings.display.city" fallback:@"City"]        frame:NSMakeRect(cx0 + 0*colW, y, colW, 20)];
         s.dfIcon       = [s checkbox:[s L:@"settings.display.icon" fallback:@"Icon"]        frame:NSMakeRect(cx0 + 1*colW, y, colW, 20)];
@@ -1445,10 +1453,19 @@ static NSImage *wwEyeImage(BOOL slash) {
                               s.dfSunrise, s.dfSunset, s.dfClouds, s.dfVisibility, s.dfPrecipRate]) {
             [doc addSubview:b];
         }
+        for (NSButton *b in @[s.dfHumidity, s.dfWind, s.dfWindGust, s.dfDewPoint,
+                              s.dfPressure, s.dfUVIndex, s.dfSunrise, s.dfSunset,
+                              s.dfClouds, s.dfVisibility, s.dfPrecipRate]) {
+            b.target = s;
+            b.action = @selector(onGridModeChanged:);
+            b.wantsLayer = YES;
+            b.layer.cornerRadius = 4;
+            b.layer.backgroundColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:0.12].CGColor;
+        }
         y -= 34;
 
         // Divider.
-        NSBox *div1 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 524, 1)];
+        NSBox *div1 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 724, 1)];
         div1.boxType = NSBoxSeparator;
         [doc addSubview:div1];
         [div1 release];
@@ -1458,20 +1475,21 @@ static NSImage *wwEyeImage(BOOL slash) {
         [doc addSubview:[s label:[s L:@"settings.pollution.title" fallback:@"Air Quality & Pollution"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
         y -= 20;
         [doc addSubview:[s sublabel:[s L:@"settings.pollution.subtitle" fallback:@"Display live air pollutant concentrations on each card."]
-            frame:NSMakeRect(16, y, 520, 18)]];
+            frame:NSMakeRect(16, y, 720, 18)]];
         y -= 26;
 
-        s.pfAQI  = [s checkbox:[s L:@"settings.pollution.aqi" fallback:@"Air Quality Index (AQI)"] frame:NSMakeRect(cx0 + 0*colW, y, colW, 20)];
-        s.pfCO   = [s checkbox:[s L:@"settings.pollution.co" fallback:@"Carbon Monoxide (CO)"]     frame:NSMakeRect(cx0 + 1*colW, y, colW, 20)];
-        s.pfNO   = [s checkbox:[s L:@"settings.pollution.no" fallback:@"Nitrogen Monoxide (NO)"]   frame:NSMakeRect(cx0 + 2*colW, y, colW, 20)];
+        CGFloat polColW = 241;
+        s.pfAQI  = [s checkbox:[s L:@"settings.pollution.aqi" fallback:@"Air Quality Index (AQI)"] frame:NSMakeRect(cx0 + 0*polColW, y, polColW, 20)];
+        s.pfCO   = [s checkbox:[s L:@"settings.pollution.co" fallback:@"Carbon Monoxide (CO)"]     frame:NSMakeRect(cx0 + 1*polColW, y, polColW, 20)];
+        s.pfNO   = [s checkbox:[s L:@"settings.pollution.no" fallback:@"Nitrogen Monoxide (NO)"]   frame:NSMakeRect(cx0 + 2*polColW, y, polColW, 20)];
         y -= rowH;
-        s.pfNO2  = [s checkbox:[s L:@"settings.pollution.no2" fallback:@"Nitrogen Dioxide (NO₂)"]  frame:NSMakeRect(cx0 + 0*colW, y, colW, 20)];
-        s.pfO3   = [s checkbox:[s L:@"settings.pollution.o3" fallback:@"Ozone (O₃)"]               frame:NSMakeRect(cx0 + 1*colW, y, colW, 20)];
-        s.pfSO2  = [s checkbox:[s L:@"settings.pollution.so2" fallback:@"Sulfur Dioxide (SO₂)"]   frame:NSMakeRect(cx0 + 2*colW, y, colW, 20)];
+        s.pfNO2  = [s checkbox:[s L:@"settings.pollution.no2" fallback:@"Nitrogen Dioxide (NO₂)"]  frame:NSMakeRect(cx0 + 0*polColW, y, polColW, 20)];
+        s.pfO3   = [s checkbox:[s L:@"settings.pollution.o3" fallback:@"Ozone (O₃)"]               frame:NSMakeRect(cx0 + 1*polColW, y, polColW, 20)];
+        s.pfSO2  = [s checkbox:[s L:@"settings.pollution.so2" fallback:@"Sulfur Dioxide (SO₂)"]   frame:NSMakeRect(cx0 + 2*polColW, y, polColW, 20)];
         y -= rowH;
-        s.pfNH3  = [s checkbox:[s L:@"settings.pollution.nh3" fallback:@"Ammonia (NH₃)"]           frame:NSMakeRect(cx0 + 0*colW, y, colW, 20)];
-        s.pfPM25 = [s checkbox:[s L:@"settings.pollution.pm2_5" fallback:@"PM2.5 (Fine particles)"] frame:NSMakeRect(cx0 + 1*colW, y, colW, 20)];
-        s.pfPM10 = [s checkbox:[s L:@"settings.pollution.pm10" fallback:@"PM10 (Coarse particles)"] frame:NSMakeRect(cx0 + 2*colW, y, colW, 20)];
+        s.pfNH3  = [s checkbox:[s L:@"settings.pollution.nh3" fallback:@"Ammonia (NH₃)"]           frame:NSMakeRect(cx0 + 0*polColW, y, polColW, 20)];
+        s.pfPM25 = [s checkbox:[s L:@"settings.pollution.pm2_5" fallback:@"PM2.5 (Fine particles)"] frame:NSMakeRect(cx0 + 1*polColW, y, polColW, 20)];
+        s.pfPM10 = [s checkbox:[s L:@"settings.pollution.pm10" fallback:@"PM10 (Coarse particles)"] frame:NSMakeRect(cx0 + 2*polColW, y, polColW, 20)];
 
         BOOL pro = [s isPro];
         for (NSButton *b in @[s.pfAQI, s.pfCO, s.pfNO, s.pfNO2, s.pfO3, s.pfSO2, s.pfNH3, s.pfPM25, s.pfPM10]) {
@@ -1483,13 +1501,13 @@ static NSImage *wwEyeImage(BOOL slash) {
         NSTextField *pollutionProNote = [s sublabel:
             [s L:@"settings.pollution.proNote"
               fallback:@"🍃 Always-On Desktop Air Quality & UV Monitor (Pro): Track live PM2.5, Wildfire Smoke, Smog (NO₂, O₃) & AQI across up to 5 cities with 10-min updates — ideal for runners, families, and allergy/asthma care."]
-            frame:NSMakeRect(16, y - 40, 524, 46)];
+            frame:NSMakeRect(16, y - 40, 724, 46)];
         pollutionProNote.textColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:1.0];
         [doc addSubview:pollutionProNote];
         y -= 54;
 
         // Divider.
-        NSBox *div2 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 524, 1)];
+        NSBox *div2 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 724, 1)];
         div2.boxType = NSBoxSeparator;
         [doc addSubview:div2];
         [div2 release];
@@ -1528,20 +1546,41 @@ static NSImage *wwEyeImage(BOOL slash) {
         s.windKnots.frame = NSMakeRect(216, y, 90, 20);
         [doc addSubview:s.windKnots];
     }];
-    scroll.frame = NSMakeRect(0, 0, 572, 600);
+    scroll.frame = NSMakeRect(0, 0, 772, 600);
     item.view = scroll;
     return item;
 }
 
 - (void)onGridModeChanged:(id)sender {
     BOOL live = (self.gridModePop.indexOfSelectedItem == 0);
+    BOOL limited = live && self.viewSimple.state != NSControlStateValueOn;
     NSButton *liveMetrics[] = {
         self.dfHumidity, self.dfWind, self.dfWindGust, self.dfDewPoint,
         self.dfPressure, self.dfUVIndex, self.dfSunrise, self.dfSunset,
         self.dfClouds, self.dfVisibility, self.dfPrecipRate
     };
+    NSInteger count = 0;
     for (size_t i = 0; i < sizeof(liveMetrics)/sizeof(liveMetrics[0]); i++) {
-        if (liveMetrics[i]) liveMetrics[i].enabled = live;
+        if (liveMetrics[i].state == NSControlStateValueOn) count++;
+    }
+    self.gridMetricCount.hidden = !limited;
+    self.gridMetricCount.stringValue = [NSString stringWithFormat:@"%ld / 6", (long)count];
+    NSInteger selected = 0;
+    for (size_t i = 0; i < sizeof(liveMetrics)/sizeof(liveMetrics[0]); i++) {
+        NSButton *b = liveMetrics[i];
+        if (!b) continue;
+        BOOL checked = b.state == NSControlStateValueOn;
+        if (checked) selected++;
+        BOOL overflow = limited && checked && selected > 6;
+        BOOL unavailable = limited && !checked && count >= 6;
+        b.enabled = live && !unavailable;
+        NSString *title = b.title;
+        if ([title hasSuffix:@" !"]) title = [title substringToIndex:title.length - 2];
+        b.title = overflow ? [title stringByAppendingString:@" !"] : title;
+        b.layer.borderWidth = overflow ? 1 : 0;
+        b.layer.borderColor = [NSColor colorWithRed:0.9 green:0.65 blue:0 alpha:1].CGColor;
+        b.toolTip = overflow ? [self L:@"settings.gridMode.metricOverflow" fallback:@"Selected, but not displayed in the enhanced grid."] :
+            (unavailable ? [self L:@"settings.gridMode.metricLimit" fallback:@"The enhanced grid displays up to six selected metrics. Deselect one to choose another."] : nil);
     }
 }
 
@@ -1561,12 +1600,12 @@ static NSImage *wwEyeImage(BOOL slash) {
         [doc addSubview:[s label:[s L:@"settings.ticker.title" fallback:@"Ticker Settings"] frame:NSMakeRect(16, y, 400, 20) bold:YES]];
         y -= 20;
         [doc addSubview:[s sublabel:[s L:@"settings.ticker.subtitle" fallback:@"Configure the scrolling text ticker displayed on each card."]
-            frame:NSMakeRect(16, y, 520, 18)]];
+            frame:NSMakeRect(16, y, 720, 18)]];
         y -= 28;
 
         // Demo/Pro Banner if unlicensed.
         BOOL pro = [s isPro];
-        NSView *proBanner = [[NSView alloc] initWithFrame:NSMakeRect(16, y - 68, 524, 68)];
+        NSView *proBanner = [[NSView alloc] initWithFrame:NSMakeRect(16, y - 68, 724, 68)];
         proBanner.wantsLayer = YES;
         proBanner.layer.cornerRadius = 8;
         proBanner.layer.borderWidth = 1.0;
@@ -1574,13 +1613,13 @@ static NSImage *wwEyeImage(BOOL slash) {
         proBanner.layer.backgroundColor = [NSColor colorWithRed:0.96 green:0.62 blue:0.04 alpha:0.14].CGColor;
 
         NSTextField *pbTitle = [s label:[s L:@"settings.pollution.proRequired" fallback:@"PRO Feature Required"]
-                                  frame:NSMakeRect(12, 40, 500, 20) bold:YES];
+                                  frame:NSMakeRect(12, 40, 700, 20) bold:YES];
         pbTitle.textColor = [NSColor colorWithRed:0.98 green:0.75 blue:0.14 alpha:1.0];
         [proBanner addSubview:pbTitle];
 
         NSButton *getProBtn = [NSButton buttonWithTitle:[s L:@"settings.locations.demoBanner.proBtn" fallback:@"⚡ Get an Instant Pro Key ($1.99/mo)"]
                                                  target:s action:@selector(onTickerGetPro:)];
-        getProBtn.frame = NSMakeRect(12, 10, 500, 26);
+        getProBtn.frame = NSMakeRect(12, 10, 700, 26);
         getProBtn.bezelStyle = NSBezelStyleRounded;
         [proBanner addSubview:getProBtn];
 
@@ -1598,7 +1637,7 @@ static NSImage *wwEyeImage(BOOL slash) {
         y -= 32;
 
         // ── Health Profiles ──
-        NSBox *div1 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 524, 1)];
+        NSBox *div1 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 724, 1)];
         div1.boxType = NSBoxSeparator;
         [doc addSubview:div1];
         [div1 release];
@@ -1607,7 +1646,7 @@ static NSImage *wwEyeImage(BOOL slash) {
         [doc addSubview:[s label:[s L:@"settings.ticker.profilesTitle" fallback:@"Health Profiles"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
         y -= 26;
 
-        CGFloat colW2 = 250, rowH = 24;
+        CGFloat colW2 = 350, rowH = 24;
         s.profEveryday    = [s checkbox:[s L:@"settings.pollution.profile.everyday" fallback:@"Everyday Outdoors"] frame:NSMakeRect(16, y, colW2, 20)];
         s.profActive      = [s checkbox:[s L:@"settings.pollution.profile.active" fallback:@"Runner & Cyclist"]    frame:NSMakeRect(16 + colW2, y, colW2, 20)];
         y -= rowH;
@@ -1618,7 +1657,7 @@ static NSImage *wwEyeImage(BOOL slash) {
         y -= 30;
 
         // ── Alerts & News Feed ──
-        NSBox *div2 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 524, 1)];
+        NSBox *div2 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 724, 1)];
         div2.boxType = NSBoxSeparator;
         [doc addSubview:div2];
         [div2 release];
@@ -1637,7 +1676,7 @@ static NSImage *wwEyeImage(BOOL slash) {
         y -= 30;
 
         // ── Air Quality & Pollution for Ticker ──
-        NSBox *div3 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 524, 1)];
+        NSBox *div3 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 724, 1)];
         div3.boxType = NSBoxSeparator;
         [doc addSubview:div3];
         [div3 release];
@@ -1646,7 +1685,7 @@ static NSImage *wwEyeImage(BOOL slash) {
         [doc addSubview:[s label:[s L:@"settings.ticker.pollutantsTitle" fallback:@"Air Quality & Pollution for Ticker"] frame:NSMakeRect(16, y, 400, 20) bold:YES]];
         y -= 26;
 
-        CGFloat colW3 = 170;
+        CGFloat colW3 = 238;
         s.tfAQI  = [s checkbox:[s L:@"settings.pollution.aqi" fallback:@"Air Quality Index (AQI)"] frame:NSMakeRect(16 + 0*colW3, y, colW3, 20)];
         s.tfPM25 = [s checkbox:[s L:@"settings.pollution.pm2_5" fallback:@"PM2.5 (Fine particles)"] frame:NSMakeRect(16 + 1*colW3, y, colW3, 20)];
         s.tfPM10 = [s checkbox:[s L:@"settings.pollution.pm10" fallback:@"PM10 (Coarse particles)"] frame:NSMakeRect(16 + 2*colW3, y, colW3, 20)];
@@ -1671,11 +1710,11 @@ static NSImage *wwEyeImage(BOOL slash) {
         NSTextField *tickerProNote = [s sublabel:
             [s L:@"settings.pollution.proNote"
               fallback:@"🍃 Always-On Desktop Air Quality & UV Monitor (Pro): Track live PM2.5, Wildfire Smoke, Smog (NO₂, O₃) & AQI across up to 5 cities with 10-min updates — ideal for runners, families, and allergy/asthma care."]
-            frame:NSMakeRect(16, y - 40, 524, 46)];
+            frame:NSMakeRect(16, y - 40, 724, 46)];
         tickerProNote.textColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:1.0];
         [doc addSubview:tickerProNote];
     }];
-    scroll.frame = NSMakeRect(0, 0, 572, 600);
+    scroll.frame = NSMakeRect(0, 0, 772, 600);
     item.view = scroll;
     return item;
 }
@@ -1692,7 +1731,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     item.label = [self L:@"settings.tab.language" fallback:@"Language"];
 
     // Card grid geometry (2 columns), matching the GTK language grid.
-    const CGFloat cardW = 268, cardH = 58, gapX = 16, gapY = 12;
+    const CGFloat cardW = 354, cardH = 58, gapX = 16, gapY = 12;
     const CGFloat leftX = 16;
     NSInteger count = self.languages.count;
     NSInteger rows = (count + 1) / 2;
@@ -1713,11 +1752,11 @@ static NSImage *wwEyeImage(BOOL slash) {
         badge.font = [NSFont boldSystemFontOfSize:10];
         badge.textColor = [NSColor colorWithRed:0.22 green:0.60 blue:1.0 alpha:1.0];
         badge.alignment = NSTextAlignmentRight;
-        badge.frame = NSMakeRect(360, top, 176, 18);
+        badge.frame = NSMakeRect(564, top, 176, 18);
         [doc addSubview:badge];
         CGFloat y = top - 22;
         [doc addSubview:[s sublabel:[s L:@"settings.language.subtitle" fallback:@"Choose your preferred language."]
-            frame:NSMakeRect(16, y, 520, 18)]];
+            frame:NSMakeRect(16, y, 720, 18)]];
         y -= 24;
 
         // Flag cards.
@@ -1741,7 +1780,7 @@ static NSImage *wwEyeImage(BOOL slash) {
             [s.langCards addObject:card];
         }
     }];
-    scroll.frame = NSMakeRect(0, 0, 572, 600);
+    scroll.frame = NSMakeRect(0, 0, 772, 600);
     item.view = scroll;
     return item;
 }
@@ -1764,9 +1803,8 @@ static NSImage *wwEyeImage(BOOL slash) {
 // Radio buttons only auto-deselect their siblings when they share the same
 // target AND the same action selector within the same superview. Because
 // several groups live in the same tab view, each group needs its OWN selector
-// so AppKit keeps them independent. These handlers are otherwise no-ops —
-// buildUpdatedJSON reads each button's .state at save time.
-- (void)onViewModeRadio:(id)sender {}
+// so AppKit keeps them independent. buildUpdatedJSON reads their state at save time.
+- (void)onViewModeRadio:(id)sender { [self onGridModeChanged:sender]; }
 - (void)onTempUnitRadio:(id)sender {}
 - (void)onWindUnitRadio:(id)sender {}
 - (void)onIconThemeRadio:(id)sender {}
@@ -1778,9 +1816,9 @@ static NSImage *wwEyeImage(BOOL slash) {
     item.label = [self L:@"settings.tab.appearance" fallback:@"Appearance"];
 
     WWSettingsController *weakSelf = self;
-    NSScrollView *scroll = [self scrollableWithDocumentHeight:660 buildBlock:^(NSView *doc) {
+    NSScrollView *scroll = [self scrollableWithDocumentHeight:800 buildBlock:^(NSView *doc) {
         WWSettingsController *s = weakSelf;
-        CGFloat y = 626;
+        CGFloat y = 766;
 
         // View mode.
         [doc addSubview:[s label:[s L:@"settings.viewMode.title" fallback:@"View Mode"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
@@ -1800,26 +1838,26 @@ static NSImage *wwEyeImage(BOOL slash) {
         // otherwise overlap the slider).
         [doc addSubview:[s label:[s L:@"settings.transparency.title" fallback:@"Opacity"] frame:NSMakeRect(16, y, 400, 20) bold:NO]];
         y -= 26;
-        s.opacitySlider = [[NSSlider alloc] initWithFrame:NSMakeRect(16, y, 460, 20)];
+        s.opacitySlider = [[NSSlider alloc] initWithFrame:NSMakeRect(16, y, 660, 20)];
         s.opacitySlider.minValue = 25; s.opacitySlider.maxValue = 100;
         s.opacitySlider.numberOfTickMarks = 4;
         s.opacitySlider.allowsTickMarkValuesOnly = YES;
         s.opacitySlider.target = s; s.opacitySlider.action = @selector(onOpacityChanged:);
         [doc addSubview:s.opacitySlider];
         s.opacityLabel = [NSTextField labelWithString:@"100%"];
-        s.opacityLabel.frame = NSMakeRect(486, y, 54, 20);
+        s.opacityLabel.frame = NSMakeRect(686, y, 54, 20);
         [doc addSubview:s.opacityLabel];
         y -= 30;
 
         // No-background toggle (content only).
         s.noBgCheck = [NSButton checkboxWithTitle:[s L:@"settings.noBackground.checkbox" fallback:@"Remove panel background (content only)"]
             target:s action:@selector(onNoBgToggled:)];
-        s.noBgCheck.frame = NSMakeRect(16, y, 500, 20);
+        s.noBgCheck.frame = NSMakeRect(16, y, 700, 20);
         [doc addSubview:s.noBgCheck];
         y -= 20;
 
         [doc addSubview:[s sublabel:[s L:@"settings.noBackground.note" fallback:@"Removes the dark card behind each city. Works best with a compositing WM."]
-            frame:NSMakeRect(36, y, 500, 18)]];
+            frame:NSMakeRect(36, y, 700, 18)]];
         y -= 36;
 
         // Weather icons.
@@ -1839,7 +1877,7 @@ static NSImage *wwEyeImage(BOOL slash) {
         [doc addSubview:[s label:[s L:@"settings.position.title" fallback:@"Widget Position"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
         y -= 22;
         [doc addSubview:[s sublabel:[s L:@"settings.position.subtitle" fallback:@"Where should the widget appear?"]
-            frame:NSMakeRect(16, y, 520, 18)]];
+            frame:NSMakeRect(16, y, 720, 18)]];
         y -= 28;
 
         // Corner dropdown (Top-Left, Top-Right, Bottom-Left, Bottom-Right).
@@ -1895,8 +1933,33 @@ static NSImage *wwEyeImage(BOOL slash) {
         y = [s addFontRow:doc y:y label:[s L:@"settings.fontSize.cityTime" fallback:@"City & Time"] tag:0 valueLabelOut:&s->_fontCityTimeLabel];
         y = [s addFontRow:doc y:y label:[s L:@"settings.fontSize.tempIcon" fallback:@"Temperature"] tag:1 valueLabelOut:&s->_fontTempIconLabel];
         y = [s addFontRow:doc y:y label:[s L:@"settings.fontSize.conditions" fallback:@"Conditions"] tag:2 valueLabelOut:&s->_fontConditionsLabel];
+        y -= 24;
+
+        // Time & Date format.
+        [doc addSubview:[s label:[s L:@"settings.timeFormat.title" fallback:@"Time Format"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
+        y -= 28;
+        s.timeFormatPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(16, y, 260, 26) pullsDown:NO];
+        [s.timeFormatPop addItemsWithTitles:@[
+            [s L:@"settings.timeFormat.24h" fallback:@"24-hour (14:30:00)"],
+            [s L:@"settings.timeFormat.12h" fallback:@"12-hour (2:30:00 PM)"]
+        ]];
+        [doc addSubview:s.timeFormatPop];
+        y -= 36;
+
+        [doc addSubview:[s label:[s L:@"settings.dateFormat.title" fallback:@"Date Format"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
+        y -= 28;
+        s.dateFormatPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(16, y, 260, 26) pullsDown:NO];
+        [s.dateFormatPop addItemsWithTitles:@[
+            [s L:@"settings.dateFormat.locale" fallback:@"Language Default"],
+            [s L:@"settings.dateFormat.dmy" fallback:@"DD/MM/YYYY (31/12/2026)"],
+            [s L:@"settings.dateFormat.mdy" fallback:@"MM/DD/YYYY (12/31/2026)"],
+            [s L:@"settings.dateFormat.ymd" fallback:@"YYYY/MM/DD (2026/12/31)"],
+            [s L:@"settings.dateFormat.ymdHyphen" fallback:@"YYYY-MM-DD (2026-12-31)"],
+            [s L:@"settings.dateFormat.dmyDot" fallback:@"DD.MM.YYYY (31.12.2026)"]
+        ]];
+        [doc addSubview:s.dateFormatPop];
     }];
-    scroll.frame = NSMakeRect(0, 0, 572, 600);
+    scroll.frame = NSMakeRect(0, 0, 772, 600);
     item.view = scroll;
     return item;
 }
@@ -1965,7 +2028,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     NSTabViewItem *item = [[NSTabViewItem alloc] initWithIdentifier:@"about"];
     item.label = [self L:@"settings.tab.about" fallback:@"About"];
 
-    CGFloat docH = 560;
+    CGFloat docH = 624;
     WWSettingsController *weakSelf = self;
     NSScrollView *scroll = [self scrollableWithDocumentHeight:docH buildBlock:^(NSView *doc) {
         WWSettingsController *s = weakSelf;
@@ -1973,7 +2036,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         NSTextField *title = [NSTextField labelWithString:[s L:@"settings.about.appName" fallback:@"WeatherWidget"]];
         title.font = [NSFont boldSystemFontOfSize:22];
-        title.frame = NSMakeRect(16, y, 544, 28);
+        title.frame = NSMakeRect(16, y, 744, 28);
         [doc addSubview:title];
         y -= 26;
 
@@ -1982,18 +2045,18 @@ static NSImage *wwEyeImage(BOOL slash) {
         NSTextField *verLbl = [NSTextField labelWithString:cleanVer];
         verLbl.font = [NSFont systemFontOfSize:12];
         verLbl.textColor = [NSColor secondaryLabelColor];
-        verLbl.frame = NSMakeRect(16, y, 544, 18);
+        verLbl.frame = NSMakeRect(16, y, 744, 18);
         [doc addSubview:verLbl];
         y -= 32;
 
         NSTextField *sub = [NSTextField wrappingLabelWithString:[s L:@"settings.about.description" fallback:@"A compact, transparent time, weather & environmental health monitor that lives on your desktop.\nTrack up to 5 cities at a glance — including live UV Index, AQI, PM2.5, wildfire smoke, and urban smog (NO₂, O₃) for outdoor runners, families, and asthma/allergy care."]];
-        sub.frame = NSMakeRect(16, y - 64, 544, 70);
+        sub.frame = NSMakeRect(16, y - 64, 744, 70);
         sub.textColor = [NSColor secondaryLabelColor];
         [doc addSubview:sub];
         y -= 84;
 
         // Divider.
-        NSBox *sep1 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 524, 1)];
+        NSBox *sep1 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 724, 1)];
         sep1.boxType = NSBoxSeparator;
         [doc addSubview:sep1];
         [sep1 release];
@@ -2002,16 +2065,45 @@ static NSImage *wwEyeImage(BOOL slash) {
         // Launch at login checkbox.
         s.autostartCheck = [NSButton checkboxWithTitle:[s L:@"settings.startup.autostart" fallback:@"Launch at login"]
             target:s action:@selector(onAutostartToggled:)];
-        s.autostartCheck.frame = NSMakeRect(16, y, 460, 20);
+        s.autostartCheck.frame = NSMakeRect(16, y, 660, 20);
         s.autostartCheck.state = settingsAutostartGetCB() ? NSControlStateValueOn : NSControlStateValueOff;
         [doc addSubview:s.autostartCheck];
         y -= 32;
 
         // Divider.
-        NSBox *sep2 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 524, 1)];
+        NSBox *sep2 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 724, 1)];
         sep2.boxType = NSBoxSeparator;
         [doc addSubview:sep2];
         [sep2 release];
+        y -= 24;
+
+        // Anonymous telemetry opt-out section.
+        NSTextField *teleTitle = [NSTextField labelWithString:[s L:@"settings.about.telemetry.title" fallback:@"Anonymous Telemetry"]];
+        teleTitle.font = [NSFont boldSystemFontOfSize:13];
+        teleTitle.frame = NSMakeRect(16, y, 724, 18);
+        [doc addSubview:teleTitle];
+        y -= 24;
+
+        s.telemetryOptOutCheck = [NSButton checkboxWithTitle:[s L:@"settings.about.telemetry.optOut" fallback:@"Opt out of anonymous usage telemetry"]
+            target:nil action:nil];
+        s.telemetryOptOutCheck.frame = NSMakeRect(16, y, 724, 20);
+        s.telemetryOptOutCheck.state = [s boolFor:s.cfg key:@"telemetryOptOut" defaultVal:NO]
+            ? NSControlStateValueOn : NSControlStateValueOff;
+        [doc addSubview:s.telemetryOptOutCheck];
+        y -= 72;
+
+        NSTextField *teleDesc = [NSTextField wrappingLabelWithString:[s L:@"settings.about.telemetry.description" fallback:@"Sends up to 5 anonymous pings per installation to guide updates (app_version, app_os, app_style, app_mode, app_start). No IP addresses, device IDs, or personal data are collected. Opt out anytime."]];
+        teleDesc.font = [NSFont systemFontOfSize:11.5];
+        teleDesc.textColor = [NSColor secondaryLabelColor];
+        teleDesc.frame = NSMakeRect(16, y, 724, 64);
+        [doc addSubview:teleDesc];
+        y -= 16;
+
+        // Divider.
+        NSBox *sep3 = [[NSBox alloc] initWithFrame:NSMakeRect(16, y, 724, 1)];
+        sep3.boxType = NSBoxSeparator;
+        [doc addSubview:sep3];
+        [sep3 release];
         y -= 28;
 
         // Single horizontal row of clickable links matching Windows and GTK:
@@ -2058,10 +2150,10 @@ static NSImage *wwEyeImage(BOOL slash) {
         linksTf.selectable = YES;
         linksTf.editable = NO;
         linksTf.drawsBackground = NO;
-        linksTf.frame = NSMakeRect(16, y, 544, 22);
+        linksTf.frame = NSMakeRect(16, y, 744, 22);
         [doc addSubview:linksTf];
     }];
-    scroll.frame = NSMakeRect(0, 0, 572, 600);
+    scroll.frame = NSMakeRect(0, 0, 772, 600);
     item.view = scroll;
     return item;
 }
@@ -2110,7 +2202,6 @@ static NSImage *wwEyeImage(BOOL slash) {
     } else {
         [_gridModePop selectItemAtIndex:0];
     }
-    [self onGridModeChanged:nil];
 
     _dfCity.state       = [self boolFor:df key:@"showCity"       defaultVal:YES] ? NSControlStateValueOn : NSControlStateValueOff;
     _dfIcon.state       = [self boolFor:df key:@"showIcon"       defaultVal:YES] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -2199,6 +2290,19 @@ static NSImage *wwEyeImage(BOOL slash) {
         _windKmh.state = NSControlStateValueOn;
     }
 
+    // ── Time & Date formats ──
+    NSString *timeFmt = cfg[@"timeFormat"] ?: @"24h";
+    [_timeFormatPop selectItemAtIndex:[timeFmt isEqualToString:@"12h"] ? 1 : 0];
+
+    NSString *dateFmt = cfg[@"dateFormat"] ?: @"";
+    NSInteger dateIdx = 0;
+    if ([dateFmt isEqualToString:@"dd/mm/yyyy"]) dateIdx = 1;
+    else if ([dateFmt isEqualToString:@"mm/dd/yyyy"]) dateIdx = 2;
+    else if ([dateFmt isEqualToString:@"yyyy/mm/dd"]) dateIdx = 3;
+    else if ([dateFmt isEqualToString:@"yyyy-mm-dd"]) dateIdx = 4;
+    else if ([dateFmt isEqualToString:@"dd.mm.yyyy"]) dateIdx = 5;
+    [_dateFormatPop selectItemAtIndex:dateIdx];
+
     // ── Language ──
     NSString *locale = cfg[@"locale"] ?: @"en-GB";
     self.selectedLangCode = locale;
@@ -2217,6 +2321,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     } else {
         _viewEnhanced.state = NSControlStateValueOn;
     }
+    [self onGridModeChanged:nil];
 
     // ── Appearance: opacity ──
     NSNumber *opacity = cfg[@"opacity"];
@@ -2270,6 +2375,10 @@ static NSImage *wwEyeImage(BOOL slash) {
 
     // ── Autostart ──
     _autostartCheck.state = settingsAutostartGetCB() ? NSControlStateValueOn : NSControlStateValueOff;
+
+    // ── Telemetry opt-out ──
+    BOOL teleOptOut = [self boolFor:cfg key:@"telemetryOptOut" defaultVal:NO];
+    _telemetryOptOutCheck.state = teleOptOut ? NSControlStateValueOn : NSControlStateValueOff;
 }
 
 // ── Config save ─────────────────────────────────────────────────────────────
@@ -2390,11 +2499,24 @@ static NSImage *wwEyeImage(BOOL slash) {
     // ── View mode ──
     cfg[@"viewMode"] = _viewSimple.state == NSControlStateValueOn ? @"simple" : @"enhanced";
 
+    // ── Time & Date formats ──
+    cfg[@"timeFormat"] = (_timeFormatPop.indexOfSelectedItem == 1) ? @"12h" : @"24h";
+    NSArray<NSString *> *dateFormats = @[@"", @"dd/mm/yyyy", @"mm/dd/yyyy", @"yyyy/mm/dd", @"yyyy-mm-dd", @"dd.mm.yyyy"];
+    NSInteger dateIdx = _dateFormatPop.indexOfSelectedItem;
+    if (dateIdx >= 0 && dateIdx < (NSInteger)dateFormats.count) {
+        cfg[@"dateFormat"] = dateFormats[dateIdx];
+    } else {
+        cfg[@"dateFormat"] = @"";
+    }
+
     // ── Opacity ──
     cfg[@"opacity"] = @((int)round(_opacitySlider.doubleValue / 25.0) * 25);
 
     // ── No-background ──
     cfg[@"noBackground"] = @(_noBgCheck.state == NSControlStateValueOn);
+
+    // ── Telemetry opt-out ──
+    cfg[@"telemetryOptOut"] = jbool(_telemetryOptOutCheck.state == NSControlStateValueOn);
 
     // ── Icon theme ──
     cfg[@"iconTheme"] = _iconThemeOriginal.state == NSControlStateValueOn ? @"original" : @"new";
@@ -2532,6 +2654,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     [_checkConnBtn release];
     [_demoBanner release];
     [_gridModePop release];
+    [_gridMetricCount release];
     [_dfCity release]; [_dfIcon release]; [_dfTemp release]; [_dfDesc release];
     [_dfHumidity release]; [_dfWind release]; [_dfTime release]; [_dfDate release];
     [_dfWindGust release]; [_dfDewPoint release]; [_dfPressure release]; [_dfUVIndex release];
@@ -2543,6 +2666,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     [_tfFeedAlert release]; [_tfFeedToday release]; [_tfFeedPrecip release]; [_tfFeedTomorrow release]; [_tfFeedTips release];
     [_tfAQI release]; [_tfPM25 release]; [_tfPM10 release]; [_tfO3 release]; [_tfNO2 release]; [_tfSO2 release]; [_tfCO release]; [_tfNO release]; [_tfNH3 release];
     [_autostartCheck release];
+    [_telemetryOptOutCheck release];
     [super dealloc];
 }
 

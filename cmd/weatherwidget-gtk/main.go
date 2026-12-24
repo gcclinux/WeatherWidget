@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"weatherwidget/internal/telemetry"
 	uitk "weatherwidget/internal/ui-gtk"
 )
 
@@ -36,6 +37,8 @@ func main() {
 			log.Printf("--- GTK debug logging enabled (version: %s) ---", version)
 		}
 	}
+
+	telemetry.SetAppVersion(version)
 
 	uitk.Run(appDataDir, *settingsFlag)
 }

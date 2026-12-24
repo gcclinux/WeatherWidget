@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -136,12 +137,19 @@ func showSettingsDialog(m *manager) {
 	appendScrolledPage(locationsBox, locationsLabel)
 
 	// --- Appearance tab ---
-	appearanceBox, opacityScale, noBgCheck, iconThemeCombo, getViewMode, getFontSizes, applyPlacement := buildAppearanceTab(m)
+	var refreshGridMetrics func()
+	appearanceBox, opacityScale, noBgCheck, iconThemeCombo, getViewMode, getFontSizes, applyPlacement, getTimeDateFormat := buildAppearanceTab(m, func() {
+		if refreshGridMetrics != nil {
+			refreshGridMetrics()
+		}
+	})
 	appearanceLabel, _ := gtk.LabelNew(m.t("settings.tab.appearance"))
 	appendScrolledPage(appearanceBox, appearanceLabel)
 
 	// --- Data Settings tab ---
-	widgetBox, getDisplayFields, getPollutionFields, getTempUnit, getWindUnit, unlockPollutionFn := buildWidgetTab(m)
+	widgetBox, getDisplayFields, getPollutionFields, getTempUnit, getWindUnit, unlockPollutionFn := buildWidgetTab(m, getViewMode, func(refresh func()) {
+		refreshGridMetrics = refresh
+	})
 	widgetLabel, _ := gtk.LabelNew(m.t("settings.tab.widget"))
 	appendScrolledPage(widgetBox, widgetLabel)
 
@@ -167,7 +175,7 @@ func showSettingsDialog(m *manager) {
 	appendScrolledPage(langBox, langLabel)
 
 	// --- About tab ---
-	aboutBox := buildAboutTab(m)
+	aboutBox, getTelemetryOptOut := buildAboutTab(m)
 	aboutLabel, _ := gtk.LabelNew(m.t("settings.tab.about"))
 	appendScrolledPage(aboutBox, aboutLabel)
 
@@ -229,6 +237,8 @@ func showSettingsDialog(m *manager) {
 			newCfg.WindSpeedUnit = getWindUnit()                             // collect wind speed unit
 			newCfg.IconTheme = config.NormalizeIconTheme(config.IconTheme(iconThemeCombo.GetActiveID()))
 			newCfg.ViewMode = config.NormalizeViewMode(getViewMode()) // collect selected view mode
+			newCfg.TimeFormat, newCfg.DateFormat = getTimeDateFormat()
+			newCfg.TelemetryOptOut = getTelemetryOptOut()
 			applyPlacement(&newCfg)
 
 			fs := getFontSizes()
@@ -302,6 +312,7 @@ func snapOpacity(v int) int {
 func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.CityConfig, onSaved func()) (*gtk.Box, func(), func()) {
 	vbox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 8)
 	vbox.SetMarginTop(8)
+	vbox.SetMarginBottom(8)
 	vbox.SetMarginStart(4)
 	vbox.SetMarginEnd(4)
 
@@ -598,7 +609,7 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 }
 
 // buildAppearanceTab creates the Appearance settings tab.
-func buildAppearanceTab(m *manager) (*gtk.Box, *gtk.Scale, *gtk.CheckButton, *gtk.ComboBoxText, func() config.ViewMode, func() fontSizes, func(*config.Config)) {
+func buildAppearanceTab(m *manager, onViewModeChanged ...func()) (*gtk.Box, *gtk.Scale, *gtk.CheckButton, *gtk.ComboBoxText, func() config.ViewMode, func() fontSizes, func(*config.Config), func() (config.TimeFormat, config.DateFormat)) {
 	vbox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 8)
 	vbox.SetMarginTop(8)
 	vbox.SetMarginStart(4)
@@ -621,6 +632,9 @@ func buildAppearanceTab(m *manager) (*gtk.Box, *gtk.Scale, *gtk.CheckButton, *gt
 	viewModeRow.PackStart(enhancedRadio, false, false, 0)
 	viewModeRow.PackStart(simpleRadio, false, false, 0)
 	vbox.PackStart(viewModeRow, false, false, 0)
+	if len(onViewModeChanged) > 0 {
+		simpleRadio.Connect("toggled", onViewModeChanged[0])
+	}
 
 	viewModeSep, _ := gtk.SeparatorNew(gtk.ORIENTATION_HORIZONTAL)
 	vbox.PackStart(viewModeSep, false, false, 4)
@@ -930,7 +944,59 @@ func buildAppearanceTab(m *manager) (*gtk.Box, *gtk.Scale, *gtk.CheckButton, *gt
 		}
 	}
 
-	return vbox, opacityScale, noBgCheck, iconCombo, getViewMode, getFontSizes, applyPlacement
+	// ── Time & Date Format ────────────────────────────────────────────────
+	fmtSep, _ := gtk.SeparatorNew(gtk.ORIENTATION_HORIZONTAL)
+	vbox.PackStart(fmtSep, false, false, 4)
+
+	timeFmtLabel, _ := gtk.LabelNew(m.t("settings.timeFormat.title") + ":")
+	timeFmtLabel.SetHAlign(gtk.ALIGN_START)
+	vbox.PackStart(timeFmtLabel, false, false, 0)
+
+	timeFmtSub, _ := gtk.LabelNew(m.t("settings.timeFormat.subtitle"))
+	timeFmtSub.SetHAlign(gtk.ALIGN_START)
+	timeFmtSub.SetLineWrap(true)
+	vbox.PackStart(timeFmtSub, false, false, 0)
+
+	timeFmtCombo, _ := gtk.ComboBoxTextNew()
+	timeFmtCombo.Append(string(config.TimeFormat24h), m.t("settings.timeFormat.24h"))
+	timeFmtCombo.Append(string(config.TimeFormat12h), m.t("settings.timeFormat.12h"))
+	timeFmtCombo.SetActiveID(string(config.NormalizeTimeFormat(m.cfg.TimeFormat)))
+	vbox.PackStart(timeFmtCombo, false, false, 0)
+
+	dateFmtLabel, _ := gtk.LabelNew(m.t("settings.dateFormat.title") + ":")
+	dateFmtLabel.SetHAlign(gtk.ALIGN_START)
+	vbox.PackStart(dateFmtLabel, false, false, 0)
+
+	dateFmtSub, _ := gtk.LabelNew(m.t("settings.dateFormat.subtitle"))
+	dateFmtSub.SetHAlign(gtk.ALIGN_START)
+	dateFmtSub.SetLineWrap(true)
+	vbox.PackStart(dateFmtSub, false, false, 0)
+
+	dateFmtCombo, _ := gtk.ComboBoxTextNew()
+	dateFmtCombo.Append("locale", m.t("settings.dateFormat.locale"))
+	dateFmtCombo.Append(string(config.DateFormatDMY), m.t("settings.dateFormat.dmy"))
+	dateFmtCombo.Append(string(config.DateFormatMDY), m.t("settings.dateFormat.mdy"))
+	dateFmtCombo.Append(string(config.DateFormatYMD), m.t("settings.dateFormat.ymd"))
+	dateFmtCombo.Append(string(config.DateFormatYMDHyphen), m.t("settings.dateFormat.ymdHyphen"))
+	dateFmtCombo.Append(string(config.DateFormatDMYDot), m.t("settings.dateFormat.dmyDot"))
+	curDateFmt := string(config.NormalizeDateFormat(m.cfg.DateFormat))
+	if curDateFmt == "" {
+		curDateFmt = "locale"
+	}
+	dateFmtCombo.SetActiveID(curDateFmt)
+	vbox.PackStart(dateFmtCombo, false, false, 0)
+
+	getTimeDateFormat := func() (config.TimeFormat, config.DateFormat) {
+		tf := config.NormalizeTimeFormat(config.TimeFormat(timeFmtCombo.GetActiveID()))
+		dfID := dateFmtCombo.GetActiveID()
+		if dfID == "locale" {
+			dfID = ""
+		}
+		df := config.NormalizeDateFormat(config.DateFormat(dfID))
+		return tf, df
+	}
+
+	return vbox, opacityScale, noBgCheck, iconCombo, getViewMode, getFontSizes, applyPlacement, getTimeDateFormat
 }
 
 // showErrorDialog shows a simple error message dialog.
@@ -1129,7 +1195,7 @@ type fontSizes struct {
 // re-enables the Pro-only Air Quality & Pollution controls once the config
 // becomes Pro (so the user doesn't have to reopen Settings after activating a
 // Pro key).
-func buildWidgetTab(m *manager) (*gtk.Box, func() *config.DisplayFields, func() *config.PollutionFields, func() config.TemperatureUnit, func() config.WindSpeedUnit, func()) {
+func buildWidgetTab(m *manager, getViewMode func() config.ViewMode, registerRefresh func(func())) (*gtk.Box, func() *config.DisplayFields, func() *config.PollutionFields, func() config.TemperatureUnit, func() config.WindSpeedUnit, func()) {
 	vbox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 12)
 	vbox.SetMarginTop(12)
 	vbox.SetMarginStart(8)
@@ -1170,7 +1236,13 @@ func buildWidgetTab(m *manager) (*gtk.Box, func() *config.DisplayFields, func() 
 	weatherMetricsTitle, _ := gtk.LabelNew("")
 	weatherMetricsTitle.SetMarkup("<b>" + glib.MarkupEscapeText(m.t("settings.display.weatherMetrics")) + "</b>")
 	weatherMetricsTitle.SetHAlign(gtk.ALIGN_START)
-	vbox.PackStart(weatherMetricsTitle, false, false, 0)
+	weatherMetricsHeading, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 12)
+	weatherMetricsHeading.PackStart(weatherMetricsTitle, false, false, 0)
+	gridMetricCount, _ := gtk.LabelNew("")
+	gridMetricCount.SetNoShowAll(true)
+	gridMetricCount.SetTooltipText(m.t("settings.gridMode.metricLimit"))
+	weatherMetricsHeading.PackStart(gridMetricCount, false, false, 0)
+	vbox.PackStart(weatherMetricsHeading, false, false, 0)
 
 	// 4-column grid of checkboxes matching the screenshot layout.
 	grid, _ := gtk.GridNew()
@@ -1252,13 +1324,63 @@ func buildWidgetTab(m *manager) (*gtk.Box, func() *config.DisplayFields, func() 
 		chkHumidity, chkWind, chkWindGust, chkDewPoint, chkPressure, chkUVIndex,
 		chkSunrise, chkSunset, chkClouds, chkVisibility, chkPrecipRate,
 	}
+	metricCSS, _ := gtk.CssProviderNew()
+	if err := metricCSS.LoadFromData(`
+		checkbutton.grid-metric { background-color: alpha(#38bdf8, 0.12); border: 1px solid alpha(#38bdf8, 0.35); border-radius: 4px; padding: 3px; }
+		checkbutton.grid-metric-overflow { border-color: #e5a900; }
+	`); err != nil {
+		log.Printf("settings: could not style grid metrics: %v", err)
+	}
+	metricLabels := []string{
+		m.t("settings.display.humidity"), m.t("settings.display.wind"),
+		m.t("settings.display.windGust"), m.t("settings.display.dewPoint"),
+		m.t("settings.display.pressure"), m.t("settings.display.uvIndex"),
+		m.t("settings.display.sunrise"), m.t("settings.display.sunset"),
+		m.t("settings.display.clouds"), m.t("settings.display.visibility"),
+		m.t("settings.display.precipRate"),
+	}
+	for _, c := range liveMetricChecks {
+		sc, _ := c.GetStyleContext()
+		sc.AddProvider(metricCSS, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+		sc.AddClass("grid-metric")
+	}
 	updateLiveMetricSensitivity := func() {
 		live := gridModeCombo.GetActiveID() == "live"
+		limited := live && getViewMode() == config.ViewModeEnhanced
+		count := 0
 		for _, c := range liveMetricChecks {
-			c.SetSensitive(live)
+			if c.GetActive() {
+				count++
+			}
+		}
+		gridMetricCount.SetText(fmt.Sprintf("%d / %d", count, maxMetricTiles))
+		gridMetricCount.SetVisible(limited)
+		selected := 0
+		for i, c := range liveMetricChecks {
+			if c.GetActive() {
+				selected++
+			}
+			overflow := limited && c.GetActive() && selected > maxMetricTiles
+			unavailable := limited && !c.GetActive() && count >= maxMetricTiles
+			c.SetSensitive(live && !unavailable)
+			sc, _ := c.GetStyleContext()
+			sc.RemoveClass("grid-metric-overflow")
+			c.SetLabel(metricLabels[i])
+			c.SetTooltipText("")
+			if overflow {
+				sc.AddClass("grid-metric-overflow")
+				c.SetLabel(metricLabels[i] + " !")
+				c.SetTooltipText(m.t("settings.gridMode.metricOverflow"))
+			} else if unavailable {
+				c.SetTooltipText(m.t("settings.gridMode.metricLimit"))
+			}
 		}
 	}
 	gridModeCombo.Connect("changed", updateLiveMetricSensitivity)
+	for _, c := range liveMetricChecks {
+		c.Connect("toggled", updateLiveMetricSensitivity)
+	}
+	registerRefresh(updateLiveMetricSensitivity)
 	updateLiveMetricSensitivity()
 
 	vbox.PackStart(grid, false, false, 0)
@@ -1596,17 +1718,17 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 	subTitle.SetHAlign(gtk.ALIGN_START)
 	outer.PackStart(subTitle, false, false, 0)
 
-	// Scrollable city list. A modest 180px minimum keeps the Locations tab (and
-	// therefore the whole dialog) short enough for small screens; the outer
-	// per-tab scroller added in showSettingsDialog handles any remaining
-	// overflow, and this inner list scrolls on its own once it exceeds 180px.
+	// Scrollable city list. It expands to take the free vertical space of the
+	// tab, and the 220px minimum fits five rows (up/down/delete buttons make
+	// each ~40px) so the scrollbar is only a fallback on very small windows.
 	scroll, _ := gtk.ScrolledWindowNew(nil, nil)
 	scroll.SetPolicy(gtk.POLICY_NEVER, gtk.POLICY_AUTOMATIC)
-	scroll.SetSizeRequest(-1, 180)
+	scroll.SetSizeRequest(-1, 220)
 
 	listBox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 4)
 	scroll.Add(listBox)
-	outer.PackStart(scroll, false, false, 0)
+	scroll.SetVExpand(true)
+	outer.PackStart(scroll, true, true, 0)
 
 	// refreshList rebuilds the city rows from the current cities slice.
 	var refreshList func()
@@ -1683,12 +1805,6 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 	refreshList()
 
 	// ── Add New City section ──────────────────────────────────────────────
-	// Expanding spacer: pushes the "Add New City" frame to the bottom of the
-	// tab so all the space freed up sits above it, giving the Saved Cities
-	// list room to show every selected city clearly.
-	spacer, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 0)
-	outer.PackStart(spacer, true, true, 0)
-
 	// Frame wrapping the Add New City controls for a nicer, bordered look.
 	// The frame's label acts as the section title, so no separate bold title
 	// label is needed inside.
@@ -2228,8 +2344,8 @@ func buildLanguageTab(m *manager, initialLocale string) (*gtk.Box, func() string
 	return outer, func() string { return selected }
 }
 
-// buildAboutTab creates the About tab showing app info and links.
-func buildAboutTab(m *manager) *gtk.Box {
+// buildAboutTab creates the About tab showing app info, telemetry opt-out, and links.
+func buildAboutTab(m *manager) (*gtk.Box, func() bool) {
 	vbox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 12)
 	vbox.SetMarginTop(20)
 	vbox.SetMarginStart(20)
@@ -2276,6 +2392,26 @@ func buildAboutTab(m *manager) *gtk.Box {
 	sep3, _ := gtk.SeparatorNew(gtk.ORIENTATION_HORIZONTAL)
 	vbox.PackStart(sep3, false, false, 4)
 
+	// Anonymous telemetry opt-out section.
+	telemetryTitleLbl, _ := gtk.LabelNew("")
+	telemetryTitleLbl.SetMarkup("<b>" + glib.MarkupEscapeText(m.t("settings.about.telemetry.title")) + "</b>")
+	telemetryTitleLbl.SetHAlign(gtk.ALIGN_START)
+	vbox.PackStart(telemetryTitleLbl, false, false, 0)
+
+	telemetryOptOutCheck, _ := gtk.CheckButtonNewWithLabel(m.t("settings.about.telemetry.optOut"))
+	telemetryOptOutCheck.SetActive(m.cfg.TelemetryOptOut)
+	vbox.PackStart(telemetryOptOutCheck, false, false, 0)
+
+	telemetryDescLbl, _ := gtk.LabelNew(m.t("settings.about.telemetry.description"))
+	telemetryDescLbl.SetHAlign(gtk.ALIGN_START)
+	telemetryDescLbl.SetXAlign(0)
+	telemetryDescLbl.SetLineWrap(true)
+	telemetryDescLbl.SetMaxWidthChars(70)
+	vbox.PackStart(telemetryDescLbl, false, false, 0)
+
+	sep4, _ := gtk.SeparatorNew(gtk.ORIENTATION_HORIZONTAL)
+	vbox.PackStart(sep4, false, false, 4)
+
 	// Links on a single horizontal row, shown by name only (no raw URLs).
 	linksRow, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 6)
 	linksRow.SetHAlign(gtk.ALIGN_START)
@@ -2297,7 +2433,7 @@ func buildAboutTab(m *manager) *gtk.Box {
 	}
 	vbox.PackStart(linksRow, false, false, 0)
 
-	return vbox
+	return vbox, func() bool { return telemetryOptOutCheck.GetActive() }
 }
 
 // buildTickerTab builds the Ticker Settings tab: enable switch, multi-select

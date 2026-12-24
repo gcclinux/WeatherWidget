@@ -24,6 +24,7 @@ import (
 	"weatherwidget/internal/i18n"
 	"weatherwidget/internal/power"
 	"weatherwidget/internal/scheduler"
+	"weatherwidget/internal/telemetry"
 	"weatherwidget/internal/weather"
 	"weatherwidget/internal/weather/remoteapi"
 )
@@ -50,9 +51,9 @@ type manager struct {
 	cards   []uintptr
 
 	// viewMode and display settings.
-	viewMode   config.ViewMode
-	opacity    int
-	noBackground bool
+	viewMode           config.ViewMode
+	opacity            int
+	noBackground       bool
 	fontSizeCityTime   int
 	fontSizeTempIcon   int
 	fontSizeConditions int
@@ -227,6 +228,7 @@ func (m *manager) start(openSettings bool) error {
 		log.Printf("uidarwin: weather error for %s: %v", city, err)
 	})
 	m.sched.Start()
+	go m.sendStartupTelemetry()
 
 	// 12. Open settings immediately if requested.
 	// 13. Power-resume: trigger immediate refresh on wake from sleep.
@@ -319,8 +321,14 @@ func (m *manager) runClock(cardIdx int, timezone string, stop <-chan struct{}) {
 	// wedge that froze the app); when the queue is momentarily full but we're
 	// not stopping we drop the tick — the next second re-posts.
 	postTick := func(now time.Time) {
-		timeStr := weather.FormatTime(now, timezone, m.lm)
-		dateStr := weather.FormatDate(now, timezone, m.lm)
+		var tf config.TimeFormat
+		var df config.DateFormat
+		if m.cfg != nil {
+			tf = m.cfg.TimeFormat
+			df = m.cfg.DateFormat
+		}
+		timeStr := weather.FormatTimeWithFormat(now, timezone, m.lm, tf)
+		dateStr := weather.FormatDateWithFormat(now, timezone, m.lm, df)
 		idx := cardIdx
 		tick := func() {
 			m.cardsMu.Lock()
@@ -424,7 +432,17 @@ func (m *manager) updateCard(card uintptr, d *weather.WeatherData) {
 	iconTheme := m.cfg.IconTheme
 	df := m.cfg.GetDisplayFields()
 
-	iconCode, tempStr, feelsStr, descStr := headlineValues(df, d, tempUnit, m.lm)
+	iconCode, tempStr, feelsStr, descStr := headlineValues(m.viewMode == config.ViewModeSimple, df, d, tempUnit, m.lm)
+	// Simple (Classic) view: forecast modes show a short localized two-line
+	// title instead of the long forecast summary.
+	isTitle := false
+	if m.viewMode == config.ViewModeSimple {
+		if title := i18n.ForecastTitle(m.lm, config.NormalizeGridMode(df.GridMode)); title != "" {
+			descStr = title
+			isTitle = true
+		}
+	}
+	nativeSetCardDescTitle(card, isTitle)
 	cityStr := fmt.Sprintf("%s, %s", d.CityName, d.Region)
 
 	isNight := weather.IsNight(d.LocalTime)
@@ -445,7 +463,8 @@ func (m *manager) updateCard(card uintptr, d *weather.WeatherData) {
 	if m.lm != nil && m.lm.T("weather.feelsLike") != "" {
 		feelsLikeLabel = m.lm.T("weather.feelsLike")
 	}
-	if config.NormalizeGridMode(df.GridMode) != "live" {
+	// Classic view keeps the live feels-like in every grid mode.
+	if m.viewMode != config.ViewModeSimple && config.NormalizeGridMode(df.GridMode) != "live" {
 		feelsLikeLabel = "Low"
 		if m.lm != nil && m.lm.T("weather.forecast.tempMin") != "" {
 			feelsLikeLabel = m.lm.T("weather.forecast.tempMin")
@@ -455,8 +474,8 @@ func (m *manager) updateCard(card uintptr, d *weather.WeatherData) {
 		feelsLikeLabel, feelsStr)
 
 	// Populate the 6 metric tiles using visibleMetrics
-	metrics := visibleMetrics(df, d, tempUnit, windUnit, m.lm)
-	for i := 0; i < maxMetricTiles; i++ {
+	metrics, slots := cardMetrics(m.viewMode == config.ViewModeSimple, df, d, tempUnit, windUnit, m.cfg.TimeFormat, m.lm)
+	for i := 0; i < slots; i++ {
 		if i < len(metrics) {
 			nativeSetCardMetricTile(card, i, metrics[i].Emoji, metrics[i].Name, metrics[i].Value, true)
 		} else {
@@ -555,8 +574,8 @@ func (m *manager) applyCardMetricNames(card uintptr) {
 	tempUnit := m.cfg.TemperatureUnit
 	windUnit := m.cfg.WindSpeedUnit
 	df := m.cfg.GetDisplayFields()
-	metrics := visibleMetrics(df, nil, tempUnit, windUnit, m.lm)
-	for i := 0; i < maxMetricTiles; i++ {
+	metrics, slots := cardMetrics(m.viewMode == config.ViewModeSimple, df, nil, tempUnit, windUnit, m.cfg.TimeFormat, m.lm)
+	for i := 0; i < slots; i++ {
 		if i < len(metrics) {
 			nativeSetCardMetricTile(card, i, metrics[i].Emoji, metrics[i].Name, metrics[i].Value, true)
 		} else {
@@ -577,7 +596,8 @@ func (m *manager) applyCardMetricNames(card uintptr) {
 	if m.lm != nil && m.lm.T("weather.feelsLike") != "" {
 		feelsLikeLabel = m.lm.T("weather.feelsLike")
 	}
-	if config.NormalizeGridMode(df.GridMode) != "live" {
+	// Classic view keeps the live feels-like in every grid mode.
+	if m.viewMode != config.ViewModeSimple && config.NormalizeGridMode(df.GridMode) != "live" {
 		feelsLikeLabel = "Low"
 		if m.lm != nil && m.lm.T("weather.forecast.tempMin") != "" {
 			feelsLikeLabel = m.lm.T("weather.forecast.tempMin")
@@ -617,8 +637,8 @@ func (m *manager) cornerToXY(corner string, monitorIndex int) (int, int) {
 		count = 1
 	}
 	const (
-		cardW = 585  // enhanced card (kEnhancedCardW 560 + padding)
-		cardH = 226  // typical enhanced card height
+		cardW = 585 // enhanced card (kEnhancedCardW 560 + padding)
+		cardH = 226 // typical enhanced card height
 		gap   = 6
 	)
 	var winW, winH int
@@ -730,8 +750,14 @@ func (m *manager) manualRefresh() {
 			loc = time.UTC
 		}
 		now := time.Now().In(loc)
-		timeStr := weather.FormatTime(now, tz, m.lm)
-		dateStr := weather.FormatDate(now, tz, m.lm)
+		var tf config.TimeFormat
+		var df config.DateFormat
+		if m.cfg != nil {
+			tf = m.cfg.TimeFormat
+			df = m.cfg.DateFormat
+		}
+		timeStr := weather.FormatTimeWithFormat(now, tz, m.lm, tf)
+		dateStr := weather.FormatDateWithFormat(now, tz, m.lm, df)
 		c := card
 		ts, ds := timeStr, dateStr
 		mainQueue <- func() {
@@ -759,6 +785,9 @@ func (m *manager) onSettingsSave(newCfg *config.Config) error {
 	}
 
 	oldCfg := m.cfg
+	if oldCfg != nil && oldCfg.TelemetryPingsSent > newCfg.TelemetryPingsSent {
+		newCfg.TelemetryPingsSent = oldCfg.TelemetryPingsSent
+	}
 	providerChanged := oldCfg.DataSource != newCfg.DataSource ||
 		providerConfigChanged(oldCfg, newCfg)
 
@@ -918,18 +947,42 @@ func displayFieldMask(df *config.DisplayFields) uint32 {
 		return 0xFFFFFFFF // all visible
 	}
 	var mask uint32
-	if df.ShowCity     { mask |= DFCity }
-	if df.ShowIcon     { mask |= DFIcon }
-	if df.ShowTemp     { mask |= DFTemp }
-	if df.ShowDesc     { mask |= DFDesc }
-	if df.ShowHumidity { mask |= DFHumidity }
-	if df.ShowWind     { mask |= DFWind }
-	if df.ShowTime     { mask |= DFTime }
-	if df.ShowDate     { mask |= DFDate }
-	if df.ShowWindGust { mask |= DFWindGust }
-	if df.ShowDewPoint { mask |= DFDewPoint }
-	if df.ShowPressure { mask |= DFPressure }
-	if df.ShowUVIndex  { mask |= DFUVIndex }
+	if df.ShowCity {
+		mask |= DFCity
+	}
+	if df.ShowIcon {
+		mask |= DFIcon
+	}
+	if df.ShowTemp {
+		mask |= DFTemp
+	}
+	if df.ShowDesc {
+		mask |= DFDesc
+	}
+	if df.ShowHumidity {
+		mask |= DFHumidity
+	}
+	if df.ShowWind {
+		mask |= DFWind
+	}
+	if df.ShowTime {
+		mask |= DFTime
+	}
+	if df.ShowDate {
+		mask |= DFDate
+	}
+	if df.ShowWindGust {
+		mask |= DFWindGust
+	}
+	if df.ShowDewPoint {
+		mask |= DFDewPoint
+	}
+	if df.ShowPressure {
+		mask |= DFPressure
+	}
+	if df.ShowUVIndex {
+		mask |= DFUVIndex
+	}
 	return mask
 }
 
@@ -1019,4 +1072,34 @@ func providerConfigChanged(old, new *config.Config) bool {
 	}
 	return old.APIConfig.Provider != new.APIConfig.Provider ||
 		old.APIConfig.APIKey != new.APIConfig.APIKey
+}
+
+func (m *manager) sendStartupTelemetry() {
+	if m.cfg == nil {
+		return
+	}
+	cfgCopy := *m.cfg
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	client := telemetry.NewClient()
+	_, err := client.SendStartupPing(ctx, &cfgCopy, "", func(newCount int) {
+		postToMain(func() {
+			if m.cfg == nil {
+				return
+			}
+			if m.cfg.TelemetryPingsSent < newCount {
+				m.cfg.TelemetryPingsSent = newCount
+			}
+			if m.cfgSvc != nil {
+				if saveErr := m.cfgSvc.Save(m.cfg); saveErr != nil {
+					log.Printf("uidarwin: failed to persist telemetry ping count: %v", saveErr)
+				}
+			}
+		})
+	})
+	if err != nil {
+		log.Printf("uidarwin: startup telemetry ping skipped/failed: %v", err)
+	}
 }

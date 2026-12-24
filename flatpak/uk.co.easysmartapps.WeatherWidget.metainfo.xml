@@ -87,6 +87,21 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="2.3.5" date="2026-12-13">
+      <description>
+        <p>Enhancements:</p>
+        <ul>
+          <li>Added customizable Time Format (24-hour and 12-hour AM/PM clock)</li>
+          <li>Added customizable Date Format (Language Default, DD/MM/YYYY, MM/DD/YYYY, YYYY/MM/DD, YYYY-MM-DD, DD.MM.YYYY)</li>
+          <li>Updated live clock, date, and sunrise/sunset metric displays to respect the selected time and date formats</li>
+        </ul>
+        <p>Cosmetic:</p>
+        <ul>
+          <li>Slightly refined macOS settings tab with improved layout</li>
+          <li>Fix for a missing Windows feelslike icon on Windows Simple View</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.3.0" date="2026-11-22">
       <description>
         <p>Improved: Centralized City Search in RemoteAPIAdapter.SearchCity for ui-windows, ui-darwin, ui-gtk.</p>

@@ -371,6 +371,29 @@ input:checked + .slider:before {
   accent-color: var(--accent);
 }
 
+.weather-metrics-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 12px;
+}
+
+.weather-metrics-heading .card-subtitle { margin: 0; }
+.grid-metric-count {
+  padding: 2px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.grid-metric {
+  background-color: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.3);
+}
+.grid-metric.is-unavailable { opacity: 0.5; cursor: not-allowed; }
+.grid-metric.is-overflow { border-color: #fbbf24; }
+.grid-metric.is-overflow::after { content: "!"; color: #fbbf24; font-weight: bold; margin-left: auto; }
+
 .pollution-heading {
   display: flex;
   align-items: center;
@@ -466,6 +489,24 @@ input:checked + .slider:before {
   font-size: 12px;
 }
 
+.city-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.btn-move-city {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+.btn-move-city:hover,
+.btn-move-city:focus-visible {
+  background-color: rgba(255, 255, 255, 0.1);
+}
 .btn-remove-city:hover {
   background-color: rgba(255, 107, 107, 0.15);
 }
@@ -501,6 +542,34 @@ input:checked + .slider:before {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.about-telemetry-box {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.about-telemetry-row {
+  border-bottom: none;
+  padding: 0;
+}
+
+.about-telemetry-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
+.about-telemetry-desc {
+  margin: 10px 0 0 0;
+  line-height: 1.5;
+  display: block;
 }
 
 .about-link {

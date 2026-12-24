@@ -18,7 +18,7 @@ const maxMetricTiles = 6
 // ("live", "today", "tomorrow") selects between real-time conditions (filtered
 // by the Show* toggles) and a fixed set of six forecast tiles. When d is nil
 // (no data yet) tiles are returned with "--" placeholders.
-func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, lm *i18n.LocaleManager) []weather.MetricDisplay {
+func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, timeFormat config.TimeFormat, lm *i18n.LocaleManager) []weather.MetricDisplay {
 	if df == nil {
 		df = config.DefaultDisplayFields()
 	}
@@ -28,7 +28,29 @@ func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit c
 	case "tomorrow":
 		return forecastMetrics(true, d, tempUnit, windUnit, lm)
 	}
-	return liveMetrics(df, d, windUnit, lm)
+	return liveMetrics(df, d, windUnit, timeFormat, lm, maxMetricTiles)
+}
+
+// maxSimpleMetricLines is the number of metric lines in the simple (classic)
+// view: the six tile slots plus sunrise, sunset, clouds, visibility and
+// precipitation rate.
+const maxSimpleMetricLines = 11
+
+// cardMetrics returns the metrics to push to a card and the number of slots
+// they fill. The enhanced view keeps the six-tile cap; the simple view in live
+// grid mode shows every selected metric (up to maxSimpleMetricLines).
+func cardMetrics(simple bool, df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, timeFormat config.TimeFormat, lm *i18n.LocaleManager) ([]weather.MetricDisplay, int) {
+	if df == nil {
+		df = config.DefaultDisplayFields()
+	}
+	if simple {
+		if config.NormalizeGridMode(df.GridMode) == "live" {
+			return liveMetrics(df, d, windUnit, timeFormat, lm, maxSimpleMetricLines), maxSimpleMetricLines
+		}
+		// Forecast modes: still cover every line so leftover extras get hidden.
+		return visibleMetrics(df, d, tempUnit, windUnit, timeFormat, lm), maxSimpleMetricLines
+	}
+	return visibleMetrics(df, d, tempUnit, windUnit, timeFormat, lm), maxMetricTiles
 }
 
 type metricCandidate struct {
@@ -36,7 +58,7 @@ type metricCandidate struct {
 	item weather.MetricDisplay
 }
 
-func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit config.WindSpeedUnit, lm *i18n.LocaleManager) []weather.MetricDisplay {
+func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit config.WindSpeedUnit, timeFormat config.TimeFormat, lm *i18n.LocaleManager, limit int) []weather.MetricDisplay {
 	var (
 		humidity, clouds, direction int
 		wind, gust, dew, pressure   float64
@@ -62,8 +84,8 @@ func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit conf
 		{df.ShowDewPoint, weather.DewPointDisplay(dew, lm)},
 		{df.ShowPressure, weather.PressureDisplay(pressure, lm)},
 		{df.ShowUVIndex, weather.UVIndexDisplay(uv, lm)},
-		{df.ShowSunrise, weather.SunriseDisplay(sunrise, timezone, lm)},
-		{df.ShowSunset, weather.SunsetDisplay(sunset, timezone, lm)},
+		{df.ShowSunrise, weather.SunriseDisplayWithFormat(sunrise, timezone, lm, timeFormat)},
+		{df.ShowSunset, weather.SunsetDisplayWithFormat(sunset, timezone, lm, timeFormat)},
 		{df.ShowClouds, weather.CloudsDisplay(clouds, lm)},
 		{df.ShowVisibility, weather.VisibilityDisplay(vis, lm)},
 		{df.ShowPrecipRate, weather.PrecipRateDisplay(precipRate, lm)},
@@ -77,7 +99,7 @@ func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit conf
 			c.item.Value = "--"
 		}
 		out = append(out, c.item)
-		if len(out) == maxMetricTiles {
+		if len(out) == limit {
 			break
 		}
 	}
@@ -124,16 +146,16 @@ func forecastMetrics(tomorrow bool, d *weather.WeatherData, tempUnit config.Temp
 
 // headlineValues returns the icon code, temperature, "feels like" and
 // description strings for a card header. For the live grid mode they are the
-// real-time values. For a forecast mode (and when forecast data is present) they
-// are overridden with the day's forecast: the high as temperature, the low in
-// place of "feels like", the forecast summary and the WMO-derived icon. This
-// mirrors the Windows and GTK simple/enhanced views.
-func headlineValues(df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, lm *i18n.LocaleManager) (iconCode, temp, feels, desc string) {
+// real-time values. When simple is true (Classic view) the icon, temperature and
+// feels-like are the current conditions in every grid mode, and only the
+// description may change. When simple is false (Enhanced view) a forecast mode
+// still overrides the header with the day's forecast, as before.
+func headlineValues(simple bool, df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, lm *i18n.LocaleManager) (iconCode, temp, feels, desc string) {
 	iconCode = d.IconCode
 	temp = weather.FormatTemperature(d.Temperature, tempUnit)
 	feels = weather.FormatFeelsLike(d.FeelsLike, tempUnit)
 	desc = weather.FormatDescription(d.Description, lm)
-	if df == nil || d.Forecast == nil {
+	if simple || df == nil || d.Forecast == nil {
 		return
 	}
 	fc := d.Forecast
@@ -164,4 +186,3 @@ func headlineValues(df *config.DisplayFields, d *weather.WeatherData, tempUnit c
 	}
 	return
 }
-

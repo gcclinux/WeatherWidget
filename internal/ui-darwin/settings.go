@@ -190,6 +190,7 @@ func (m *manager) settingsStrings() map[string]string {
 		"settings.locations.demoBanner.freeBtn",
 		// Widget tab: grid mode & panel display
 		"settings.gridMode.title", "settings.gridMode.subtitle",
+		"settings.gridMode.metricLimit", "settings.gridMode.metricOverflow",
 		"settings.gridMode.live", "settings.gridMode.today", "settings.gridMode.tomorrow",
 		"settings.display.title", "settings.display.subtitle", "settings.display.weatherMetrics",
 		"settings.display.city", "settings.display.icon", "settings.display.temp",
@@ -231,6 +232,8 @@ func (m *manager) settingsStrings() map[string]string {
 		"settings.fontSize.tempIcon", "settings.fontSize.conditions",
 		// About tab
 		"settings.about.appName", "settings.about.version", "settings.about.description",
+		"settings.about.telemetry.title", "settings.about.telemetry.optOut",
+		"settings.about.telemetry.description",
 		"settings.about.websiteLabel", "settings.about.manualLabel",
 		"settings.about.airIndexLabel",
 		"settings.windows.website", "settings.windows.manual",
@@ -281,6 +284,12 @@ func mergeSettingsJSON(base *config.Config, data []byte) (*config.Config, error)
 	if s, ok := jsonString(m["windSpeedUnit"]); ok {
 		out.WindSpeedUnit = config.NormalizeWindSpeedUnit(config.WindSpeedUnit(s))
 	}
+	if s, ok := jsonString(m["timeFormat"]); ok {
+		out.TimeFormat = config.NormalizeTimeFormat(config.TimeFormat(s))
+	}
+	if s, ok := jsonString(m["dateFormat"]); ok {
+		out.DateFormat = config.NormalizeDateFormat(config.DateFormat(s))
+	}
 	if s, ok := jsonString(m["iconTheme"]); ok {
 		out.IconTheme = config.NormalizeIconTheme(config.IconTheme(s))
 	}
@@ -299,6 +308,7 @@ func mergeSettingsJSON(base *config.Config, data []byte) (*config.Config, error)
 		out.Opacity = n
 	}
 	jsonSetBool(m, "noBackground", &out.NoBackground)
+	jsonSetBool(m, "telemetryOptOut", &out.TelemetryOptOut)
 	if n, ok := jsonInt(m["monitorIndex"]); ok {
 		out.MonitorIndex = n
 	}

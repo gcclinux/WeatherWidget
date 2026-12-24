@@ -17,6 +17,11 @@ const displayFields = {
   'df-sunrise': 'showSunrise', 'df-sunset': 'showSunset', 'df-clouds': 'showClouds',
   'df-visibility': 'showVisibility', 'df-precip-rate': 'showPrecipRate'
 };
+const gridMetricIds = [
+  'df-humidity', 'df-wind', 'df-gust', 'df-dew', 'df-pressure', 'df-uv',
+  'df-sunrise', 'df-sunset', 'df-clouds', 'df-visibility', 'df-precip-rate'
+];
+const gridMetricLimit = 6;
 const pollutionFields = {
   'pf-aqi': 'showAQI', 'pf-co': 'showCO', 'pf-no': 'showNO', 'pf-no2': 'showNO2',
   'pf-o3': 'showO3', 'pf-so2': 'showSO2', 'pf-nh3': 'showNH3',
@@ -127,13 +132,25 @@ const translationTargets = {
   '#tab-appearance .setting-row:nth-child(3) .setting-hint': 'settings.transparency.subtitle',
   '#sel-icon-theme option[value="new"]': 'settings.icons.new',
   '#sel-icon-theme option[value="original"]': 'settings.icons.original',
-  '#tab-appearance .setting-row:nth-last-child(3) .setting-label': 'settings.temperature.title',
-  '#tab-appearance .setting-row:nth-last-child(3) .setting-hint': 'settings.temperature.subtitle',
+  '#tab-appearance .setting-row:nth-last-child(5) .setting-label': 'settings.temperature.title',
+  '#tab-appearance .setting-row:nth-last-child(5) .setting-hint': 'settings.temperature.subtitle',
   '#sel-temp-unit option[value="celsius"]': 'settings.temperature.celsius',
   '#sel-temp-unit option[value="fahrenheit"]': 'settings.temperature.fahrenheit',
   '#sel-temp-unit option[value="kelvin"]': 'settings.temperature.kelvin',
-  '#tab-appearance .setting-row:nth-last-child(2) .setting-label': 'settings.windspeed.title',
-  '#tab-appearance .setting-row:nth-last-child(2) .setting-hint': 'settings.windspeed.subtitle',
+  '#tab-appearance .setting-row:nth-last-child(4) .setting-label': 'settings.windspeed.title',
+  '#tab-appearance .setting-row:nth-last-child(4) .setting-hint': 'settings.windspeed.subtitle',
+  '#row-time-format .setting-label': 'settings.timeFormat.title',
+  '#row-time-format .setting-hint': 'settings.timeFormat.subtitle',
+  '#sel-time-format option[value="24h"]': 'settings.timeFormat.24h',
+  '#sel-time-format option[value="12h"]': 'settings.timeFormat.12h',
+  '#row-date-format .setting-label': 'settings.dateFormat.title',
+  '#row-date-format .setting-hint': 'settings.dateFormat.subtitle',
+  '#sel-date-format option[value=""]': 'settings.dateFormat.locale',
+  '#sel-date-format option[value="dd/mm/yyyy"]': 'settings.dateFormat.dmy',
+  '#sel-date-format option[value="mm/dd/yyyy"]': 'settings.dateFormat.mdy',
+  '#sel-date-format option[value="yyyy/mm/dd"]': 'settings.dateFormat.ymd',
+  '#sel-date-format option[value="yyyy-mm-dd"]': 'settings.dateFormat.ymdHyphen',
+  '#sel-date-format option[value="dd.mm.yyyy"]': 'settings.dateFormat.dmyDot',
   '#tab-appearance .setting-row:last-child .setting-label': 'settings.position.title',
   '#tab-appearance .setting-row:last-child .setting-hint': 'settings.position.subtitle',
   '#btn-pos-apply': 'settings.windows.apply',
@@ -161,8 +178,11 @@ const translationTargets = {
   '#row-refresh-interval .setting-hint': 'settings.interval.subtitle',
   '#tab-about .pane-title': 'settings.tab.about',
   '#tab-about .pane-desc': 'settings.about.description',
-  '#tab-about .setting-label': 'settings.startup.autostart',
-  '#tab-about .setting-hint': 'settings.startup.subtitle',
+  '#about-autostart-label': 'settings.startup.autostart',
+  '#about-autostart-hint': 'settings.startup.subtitle',
+  '#about-telemetry-title': 'settings.about.telemetry.title',
+  '#about-telemetry-optout-label': 'settings.about.telemetry.optOut',
+  '#about-telemetry-desc': 'settings.about.telemetry.description',
   '#link-about-website': 'settings.windows.website',
   '#link-about-manual': 'settings.windows.manual',
   '#link-about-environmental': 'settings.windows.environmental',
@@ -172,12 +192,12 @@ const translationTargets = {
 async function applyLanguage(locale) {
   const keys = [...Object.values(translationTargets), ...Object.values(placeholderTargets),
     'settings.locations.latLabel', 'settings.locations.lonLabel', 'settings.locations.tzLabel',
-    'settings.locations.removeBtn', 'settings.monitor.format', 'settings.transparency.title',
+    'settings.locations.removeBtn', 'settings.locations.moveUp', 'settings.locations.moveDown', 'settings.monitor.format', 'settings.transparency.title',
     'settings.dialog.savedMsg', 'settings.provider.checkingConnection', 'settings.provider.connectionSuccessTitle',
     'error.settings.cityNameRequiredSearch', 'error.settings.regionRequiredEww', 'error.settings.apiKeyRequired',
     'error.settings.searchFailed', 'error.settings.saveFailed', 'error.settings.connectionFailed',
     'error.settings.autoStartFailed', 'settings.windows.autofillRequired', 'settings.windows.error', 'settings.windows.apply',
-    'settings.about.version'];
+    'settings.about.version', 'settings.gridMode.metricLimit', 'settings.gridMode.metricOverflow'];
   const values = await window.goGetTranslations(locale, keys);
   translations = values;
   document.documentElement.lang = locale;
@@ -213,6 +233,7 @@ async function applyLanguage(locale) {
     document.querySelector(selector).placeholder = t(key);
   });
   updateOpacityHint();
+  updateWeatherMetricsControls();
   renderCityList();
   updateLanguageSelection();
   Array.from(el('sel-monitor').options).forEach((option, i) => { option.textContent = format('settings.monitor.format', i + 1); });
@@ -253,12 +274,38 @@ function updatePollutionControls() {
 
 function updateWeatherMetricsControls() {
   const isLive = (el('sel-grid-mode')?.value || 'live') === 'live';
+  const limited = isLive && el('sel-view-mode').value !== 'simple';
   const controls = el('weather-metrics-controls');
   if (controls) {
     controls.disabled = !isLive;
   }
+  const checks = gridMetricIds.map(el);
+  const count = checks.filter(check => check.checked).length;
+  const badge = el('grid-metric-count');
+  badge.hidden = !limited;
+  badge.textContent = `${count} / ${gridMetricLimit}`;
+  badge.title = t('settings.gridMode.metricLimit');
+  badge.setAttribute('aria-label', `${t('settings.gridMode.metricLimit')} ${count} / ${gridMetricLimit}`);
+  let selected = 0;
+  checks.forEach(check => {
+    if (check.checked) selected++;
+    const overflow = limited && check.checked && selected > gridMetricLimit;
+    const unavailable = limited && !check.checked && count >= gridMetricLimit;
+    check.disabled = unavailable;
+    const label = check.parentElement;
+    label.classList.toggle('is-unavailable', unavailable);
+    label.classList.toggle('is-overflow', overflow);
+    label.title = overflow ? t('settings.gridMode.metricOverflow') : unavailable ? t('settings.gridMode.metricLimit') : '';
+    check.setAttribute('aria-description', label.title);
+  });
 }
 el('sel-grid-mode').addEventListener('change', updateWeatherMetricsControls);
+el('sel-view-mode').addEventListener('change', updateWeatherMetricsControls);
+gridMetricIds.forEach(id => {
+  const check = el(id);
+  check.parentElement.classList.add('grid-metric');
+  check.addEventListener('change', updateWeatherMetricsControls);
+});
 
 el('demo-banner-pro').addEventListener('click', () => {
   selectTab(document.querySelector('[data-tab="tab-api"]'));
@@ -289,8 +336,11 @@ function populateUI(cfg) {
   el('slider-opacity').value = cfg.opacity || 100;
   updateOpacityHint();
   el('chk-no-bg').checked = !!cfg.noBackground;
+  el('chk-telemetry-optout').checked = !!cfg.telemetryOptOut;
   el('sel-temp-unit').value = cfg.temperatureUnit || 'celsius';
   el('sel-wind-unit').value = cfg.windSpeedUnit || 'kmh';
+  el('sel-time-format').value = cfg.timeFormat || '24h';
+  el('sel-date-format').value = cfg.dateFormat || '';
   el('sel-corner').value = cfg.cornerPosition || 'top-right';
   el('sel-icon-theme').value = cfg.iconTheme || 'new';
   selectedLocale = cfg.locale || 'en-GB';
@@ -331,6 +381,13 @@ function populateUI(cfg) {
   updateWeatherMetricsControls();
 }
 
+// moveCity swaps the city at index with its neighbour (delta -1 up, +1 down); out-of-range moves are no-ops.
+function moveCity(cities, index, delta) {
+  const target = index + delta;
+  if (index < 0 || index >= cities.length || target < 0 || target >= cities.length) return false;
+  [cities[index], cities[target]] = [cities[target], cities[index]];
+  return true;
+}
 function renderCityList() {
   const list = el('city-list');
   list.replaceChildren();
@@ -345,6 +402,23 @@ function renderCityList() {
     subtitle.className = 'city-item-sub';
     subtitle.textContent = `${city.timezone || 'UTC'} • ${city.latitude || 0}, ${city.longitude || 0}`;
     text.append(name, subtitle);
+    const actions = document.createElement('div');
+    actions.className = 'city-item-actions';
+    const lastIndex = currentConfig.cities.length - 1;
+    [['settings.locations.moveUp', '\u25B2', -1, index > 0], ['settings.locations.moveDown', '\u25BC', 1, index < lastIndex]].forEach(([key, glyph, delta, enabled]) => {
+      if (!enabled) return;
+      const move = document.createElement('button');
+      move.type = 'button';
+      move.className = 'btn-move-city';
+      move.textContent = glyph;
+      move.title = t(key);
+      move.setAttribute('aria-label', t(key) + ': ' + city.name);
+      move.addEventListener('click', () => {
+        moveCity(currentConfig.cities, index, delta);
+        renderCityList();
+      });
+      actions.appendChild(move);
+    });
     const button = document.createElement('button');
     button.className = 'btn-remove-city';
     button.textContent = t('settings.locations.removeBtn');
@@ -352,7 +426,8 @@ function renderCityList() {
       currentConfig.cities.splice(index, 1);
       renderCityList();
     });
-    item.append(text, button);
+    actions.appendChild(button);
+    item.append(text, actions);
     list.appendChild(item);
   });
 }
@@ -572,8 +647,11 @@ function collectConfigFromUI() {
   cfg.viewMode = el('sel-view-mode').value;
   cfg.opacity = Number(el('slider-opacity').value);
   cfg.noBackground = el('chk-no-bg').checked;
+  cfg.telemetryOptOut = el('chk-telemetry-optout').checked;
   cfg.temperatureUnit = el('sel-temp-unit').value;
   cfg.windSpeedUnit = el('sel-wind-unit').value;
+  cfg.timeFormat = el('sel-time-format').value;
+  cfg.dateFormat = el('sel-date-format').value;
   cfg.cornerPosition = el('sel-corner').value;
   cfg.monitorIndex = Number(el('sel-monitor').value);
   if (cfg.cornerPosition !== currentConfig.cornerPosition || cfg.monitorIndex !== currentConfig.monitorIndex) {

@@ -3,8 +3,6 @@
 package uitk
 
 import (
-	"math"
-
 	"weatherwidget/internal/config"
 	"weatherwidget/internal/i18n"
 	"weatherwidget/internal/weather"
@@ -18,7 +16,7 @@ const maxMetricTiles = 6
 // ("live", "today", "tomorrow") selects between real-time conditions (filtered
 // by the Show* toggles) and a fixed set of six forecast tiles. When d is nil
 // (no data yet) tiles are returned with "--" placeholders.
-func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, lm *i18n.LocaleManager) []weather.MetricDisplay {
+func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, windUnit config.WindSpeedUnit, timeFormat config.TimeFormat, lm *i18n.LocaleManager) []weather.MetricDisplay {
 	if df == nil {
 		df = config.DefaultDisplayFields()
 	}
@@ -28,7 +26,7 @@ func visibleMetrics(df *config.DisplayFields, d *weather.WeatherData, tempUnit c
 	case "tomorrow":
 		return forecastMetrics(true, d, tempUnit, windUnit, lm)
 	}
-	return liveMetrics(df, d, windUnit, lm)
+	return liveMetrics(df, d, windUnit, timeFormat, lm)
 }
 
 type metricCandidate struct {
@@ -36,7 +34,7 @@ type metricCandidate struct {
 	item weather.MetricDisplay
 }
 
-func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit config.WindSpeedUnit, lm *i18n.LocaleManager) []weather.MetricDisplay {
+func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit config.WindSpeedUnit, timeFormat config.TimeFormat, lm *i18n.LocaleManager) []weather.MetricDisplay {
 	var (
 		humidity, clouds, direction int
 		wind, gust, dew, pressure   float64
@@ -62,8 +60,8 @@ func liveMetrics(df *config.DisplayFields, d *weather.WeatherData, windUnit conf
 		{df.ShowDewPoint, weather.DewPointDisplay(dew, lm)},
 		{df.ShowPressure, weather.PressureDisplay(pressure, lm)},
 		{df.ShowUVIndex, weather.UVIndexDisplay(uv, lm)},
-		{df.ShowSunrise, weather.SunriseDisplay(sunrise, timezone, lm)},
-		{df.ShowSunset, weather.SunsetDisplay(sunset, timezone, lm)},
+		{df.ShowSunrise, weather.SunriseDisplayWithFormat(sunrise, timezone, lm, timeFormat)},
+		{df.ShowSunset, weather.SunsetDisplayWithFormat(sunset, timezone, lm, timeFormat)},
 		{df.ShowClouds, weather.CloudsDisplay(clouds, lm)},
 		{df.ShowVisibility, weather.VisibilityDisplay(vis, lm)},
 		{df.ShowPrecipRate, weather.PrecipRateDisplay(precipRate, lm)},
@@ -123,44 +121,21 @@ func forecastMetrics(tomorrow bool, d *weather.WeatherData, tempUnit config.Temp
 }
 
 // headlineValues returns the icon code, temperature, "feels like" and
-// description strings for a card header. For the live grid mode they are the
-// real-time values. For a forecast mode (and when forecast data is present) they
-// are overridden with the day's forecast: the high as temperature, the low in
-// place of "feels like", the forecast summary and the WMO-derived icon. This
-// mirrors the Windows simple view.
+// description strings for a card header. The icon, temperature and feels-like
+// are always the current conditions, in every grid mode, so Today's and
+// Tomorrow's Forecast only change the detail rows below the header. In a
+// forecast mode the description is replaced by the short localized two-line
+// forecast title, which keeps the card narrow.
 func headlineValues(df *config.DisplayFields, d *weather.WeatherData, tempUnit config.TemperatureUnit, lm *i18n.LocaleManager) (iconCode, temp, feels, desc string) {
 	iconCode = d.IconCode
 	temp = weather.FormatTemperature(d.Temperature, tempUnit)
 	feels = weather.FormatFeelsLike(d.FeelsLike, tempUnit)
 	desc = weather.FormatDescription(d.Description, lm)
-	if df == nil || d.Forecast == nil {
+	if df == nil {
 		return
 	}
-	fc := d.Forecast
-	var (
-		code     int
-		max, min *float64
-		summary  string
-	)
-	switch config.NormalizeGridMode(df.GridMode) {
-	case "today":
-		code, max, min, summary = fc.TodayWeatherCode, fc.TodayTempMax, fc.TodayTempMin, fc.TodaySummary
-	case "tomorrow":
-		code, max, min, summary = fc.TomorrowWeatherCode, fc.TomorrowTempMax, fc.TomorrowTempMin, fc.TomorrowSummary
-	default:
-		return
-	}
-	if code != 0 {
-		iconCode, _ = weather.MapWMOCodeToWeather(code)
-	}
-	if max != nil {
-		temp = weather.FormatTemperature(int(math.Round(*max)), tempUnit)
-	}
-	if min != nil {
-		feels = weather.FormatTemperature(int(math.Round(*min)), tempUnit)
-	}
-	if summary != "" {
-		desc = weather.FormatDescription(summary, lm)
+	if title := i18n.ForecastTitle(lm, config.NormalizeGridMode(df.GridMode)); title != "" {
+		desc = title
 	}
 	return
 }

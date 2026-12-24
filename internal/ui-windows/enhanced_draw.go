@@ -80,7 +80,7 @@ func (wd *WidgetDrawer) renderEnhancedView(cities []config.CityConfig, results [
 	height += (len(cities) - 1) * spacing
 	metricsDx := (width - 5) - gridLeft
 	edges := computeEnhancedMetricEdges(maxCol1Needed, metricsDx)
-	dst := image.NewRGBA(image.Rect(0, 0, width, height))
+	dst := wd.frameBuffer(width, height)
 	y := 0
 	for i, city := range cities {
 		var result *weather.WeatherResult
@@ -122,10 +122,10 @@ func (wd *WidgetDrawer) enhancedInfoWidth(city config.CityConfig, result *weathe
 	fields := cfg.GetDisplayFields()
 	width := enhancedInfoMinWidth
 	if fields.ShowTime {
-		width = max(width, measureText(weather.FormatTime(now, city.Timezone, lm), wd.getFace(true, float64(cfg.GetFontSizeCityTime())+10))+6)
+		width = max(width, measureText(weather.FormatTimeWithFormat(now, city.Timezone, lm, cfg.TimeFormat), wd.getFace(true, float64(cfg.GetFontSizeCityTime())+10))+6)
 	}
 	if fields.ShowDate {
-		width = max(width, measureText(weather.FormatDate(now, city.Timezone, lm), wd.getFace(false, 12))+6)
+		width = max(width, measureText(weather.FormatDateWithFormat(now, city.Timezone, lm, cfg.DateFormat), wd.getFace(false, 12))+6)
 	}
 	if fields.ShowTemp {
 		temp, label := enhancedTemperature(result, cfg, lm)
@@ -218,7 +218,7 @@ func drawSmoke(dst *image.RGBA, rect image.Rectangle, opacity int) {
 func (wd *WidgetDrawer) drawEnhancedCard(dst *image.RGBA, rect image.Rectangle, city config.CityConfig, result *weather.WeatherResult, cfg *config.Config, lm *i18n.LocaleManager, now time.Time, index, infoWidth int, edges [4]int) {
 	x, y, w, h := rect.Min.X, rect.Min.Y, rect.Dx(), rect.Dy()
 	local := now.UTC()
-	if loc, err := time.LoadLocation(city.Timezone); err == nil {
+	if loc, err := weather.LoadLocationCached(city.Timezone); err == nil {
 		local = now.In(loc)
 	}
 	if cfg.NoBackground {
@@ -254,10 +254,10 @@ func (wd *WidgetDrawer) drawEnhancedCard(dst *image.RGBA, rect image.Rectangle, 
 	descFace := wd.getFace(false, float64(cfg.GetFontSizeConditions())+3)
 	infoCenter := x + enhancedInfoLeft + infoWidth/2
 	if fields.ShowTime {
-		drawCentered(dst, weather.FormatTime(now, city.Timezone, lm), infoCenter, y+56, timeFace, enhancedWhite)
+		drawCentered(dst, weather.FormatTimeWithFormat(now, city.Timezone, lm, cfg.TimeFormat), infoCenter, y+56, timeFace, enhancedWhite)
 	}
 	if fields.ShowDate {
-		drawCentered(dst, weather.FormatDate(now, city.Timezone, lm), infoCenter, y+76, dateFace, enhancedWhite)
+		drawCentered(dst, weather.FormatDateWithFormat(now, city.Timezone, lm, cfg.DateFormat), infoCenter, y+76, dateFace, enhancedWhite)
 	}
 	if fields.ShowIcon {
 		code := weather.IconCloudy
@@ -447,8 +447,8 @@ func enhancedVisibleMetrics(fields *config.DisplayFields, data *weather.WeatherD
 			{fields.ShowDewPoint, weather.DewPointDisplay(dew, lm)},
 			{fields.ShowPressure, weather.PressureDisplay(pressure, lm)},
 			{fields.ShowUVIndex, weather.UVIndexDisplay(uv, lm)},
-			{fields.ShowSunrise, weather.SunriseDisplay(sunrise, timezone, lm)},
-			{fields.ShowSunset, weather.SunsetDisplay(sunset, timezone, lm)},
+			{fields.ShowSunrise, weather.SunriseDisplayWithFormat(sunrise, timezone, lm, cfg.TimeFormat)},
+			{fields.ShowSunset, weather.SunsetDisplayWithFormat(sunset, timezone, lm, cfg.TimeFormat)},
 			{fields.ShowClouds, weather.CloudsDisplay(clouds, lm)},
 			{fields.ShowVisibility, weather.VisibilityDisplay(vis, lm)},
 			{fields.ShowPrecipRate, weather.PrecipRateDisplay(pRate, lm)},
@@ -620,6 +620,7 @@ func (wd *WidgetDrawer) drawEnhancedTicker(dst *image.RGBA, rect image.Rectangle
 	if len(items) == 0 || rect.Dx() < 20 || rect.Dy() == 0 {
 		return
 	}
+	wd.animSeen.Store(true)
 	bold, regular := wd.getFace(true, 12), wd.getFace(false, 12)
 	type segment struct {
 		head, status, tail string

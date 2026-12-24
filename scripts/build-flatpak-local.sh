@@ -6,12 +6,10 @@
 # `flatpak install <file>`) and copies it into scripts/build/ next to the
 # other Linux artifacts produced by scripts/build-linux.sh.
 #
-# This script is ADDITIVE and NON-MUTATING: it only *reads* the existing
-# Flathub packaging files under flatpak/ (the manifest, build-flatpak.sh, the
-# generated go.mod.yml / modules.txt, the desktop/metainfo files). It never
-# edits, regenerates, or overwrites any of them, and it keeps all of its own
-# build scratch space in a temporary directory so the flatpak/ tree and the
-# automated Flathub build are left untouched.
+# The bundle is built from the LOCAL working tree (including uncommitted
+# changes), not from the git tag pinned in the Flathub manifest. The script
+# writes a temporary manifest in flatpak/ that uses a `dir` source instead of
+# the pinned `git` source, then removes it after the build.
 #
 # Prerequisites (must already be present — the script will NOT create them):
 #   - flatpak + flatpak-builder installed on the host,
@@ -35,6 +33,9 @@ BUILD_DIR="$SCRIPT_DIR/build"
 
 APP_ID="uk.co.easysmartapps.WeatherWidget"
 MANIFEST="$FLATPAK_DIR/${APP_ID}.yml"
+# Temporary manifest lives in flatpak/ so relative paths (shared-modules/,
+# go.mod.yml, modules.txt) resolve correctly.
+LOCAL_MANIFEST="$FLATPAK_DIR/${APP_ID}.local.yml"
 
 APP_VERSION="$(cat "$PROJECT_ROOT/release" 2>/dev/null | tr -d '[:space:]')"
 [ -z "$APP_VERSION" ] && APP_VERSION="dev"
@@ -51,7 +52,10 @@ esac
 # Cleaned up on exit.
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/weatherwidget-flatpak.XXXXXX")"
 
-cleanup() { rm -rf "$WORK_DIR"; }
+cleanup() {
+    rm -rf "$WORK_DIR"
+    rm -f "$LOCAL_MANIFEST"
+}
 trap cleanup EXIT
 
 BUILDER_STATE_DIR="$WORK_DIR/.flatpak-builder"
@@ -146,15 +150,45 @@ run_builder() {
     fi
 }
 
+# ---------------------------------------------------------------------------
+# Generate a local-source manifest from the Flathub manifest.
+# Replaces the pinned git source with a dir source pointing at the project root.
+# The manifest is placed in flatpak/ so relative paths still work.
+# ---------------------------------------------------------------------------
+make_local_manifest() {
+    sed -E '
+        # Match the git source block and replace it with a dir source.
+        # The git source looks like:
+        #       - type: git
+        #         url: ...
+        #         tag: ...
+        #         commit: ...
+        /^( +)- type: git$/ {
+            # Print the dir source replacement
+            s//\1- type: dir\n\1  path: ..\n\1  skip:\n\1    - .git\n\1    - .flatpak-builder\n\1    - vendor\n\1    - scripts\/build\n\1    - flatpak\/shared-modules/
+            p
+            # Read and discard the url/tag/commit/branch lines
+            :skip
+            n
+            /^( +)(url|tag|commit|branch):/b skip
+            # This line is not part of the git source, print it and continue
+        }
+    ' "$MANIFEST" > "$LOCAL_MANIFEST"
+}
+
 build_and_export() {
     mkdir -p "$BUILD_DIR"
 
     select_builder
 
-    echo "==> Building Flatpak (scratch dir: $WORK_DIR)..."
-    # Run from the flatpak/ dir so the manifest's `path: ..` (project root) and
-    # `shared-modules/...` module references resolve exactly as the automated
-    # build expects. All output dirs live under $WORK_DIR, not flatpak/.
+    echo "==> Generating local-source manifest..."
+    make_local_manifest
+
+    echo "==> Building Flatpak from local working tree: $PROJECT_ROOT"
+    echo "==> Scratch dir: $WORK_DIR"
+    # Run from the flatpak/ dir so the manifest's relative paths
+    # (shared-modules/, go.mod.yml, modules.txt) resolve correctly.
+    # All output dirs live under $WORK_DIR, not flatpak/.
     (
         cd "$FLATPAK_DIR"
         run_builder \
@@ -164,7 +198,7 @@ build_and_export() {
             --repo="$BUILDER_REPO_DIR" \
             --state-dir="$BUILDER_STATE_DIR" \
             "$BUILDER_BUILD_DIR" \
-            "$(basename "$MANIFEST")"
+            "$(basename "$LOCAL_MANIFEST")"
     )
 
     echo "==> Exporting single-file bundle..."
