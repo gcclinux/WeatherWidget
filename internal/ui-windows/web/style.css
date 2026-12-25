@@ -622,6 +622,8 @@ input, textarea { user-select: text; }
 .language-choice[aria-checked="true"]::after { content: '✓'; margin-left: auto; color: var(--accent); }
 .city-add-bar label { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--text-muted); }
 .city-add-bar input[readonly] { opacity: 0.75; }
+.city-add-bar #btn-locate-city { align-self: end; height: 32px; }
+#city-location-status:not([hidden]) { margin: 0 0 12px; }
 .city-add-actions {
   grid-column: 1 / -1;
   display: grid;

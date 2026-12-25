@@ -44,6 +44,15 @@ Locations require a city and country for Auto-Fill; the resulting timezone and
 coordinates are read-only. The Language tab lists the available translations
 with their flags and native names.
 
+On Windows and Linux, **Use My Location** can fill the location fields after
+you confirm the privacy notice. It uses the device's location service and sends
+the coordinates and IP address to BigDataCloud to identify the city. If device
+location is unavailable, ipwho.is estimates the location from the public IP
+address instead; VPNs and network routing can make that estimate inaccurate.
+Review the result, select **Add City**, and save the settings. Linux requires a
+working desktop location portal for device location; otherwise the IP fallback
+is used.
+
 In Data Settings, the tinted real-time metrics belong to the Enhanced view's
 six-tile grid. The counter shows how many are selected; deselect one to choose
 another when the grid is full. Existing selections beyond six are marked with

@@ -1,10 +1,41 @@
 package i18n
 
 import (
+	"encoding/json"
+	"io/fs"
 	"sort"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
+
+func TestLocationTranslationsExistInEveryLocale(t *testing.T) {
+	entries, err := fs.ReadDir(LocaleFS, "locales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		data, err := fs.ReadFile(LocaleFS, "locales/"+entry.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var values map[string]string
+		if err := json.Unmarshal(data, &values); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"settings.locations.locateBtn", "settings.locations.locatePrivacy", "settings.locations.locateFailed", "settings.locations.locateIP"} {
+			if strings.TrimSpace(values[key]) == "" {
+				t.Errorf("%s is missing %s", entry.Name(), key)
+			}
+		}
+		if !strings.Contains(values["settings.locations.locateFailed"], "%v") {
+			t.Errorf("%s location error is missing its error placeholder", entry.Name())
+		}
+	}
+}
 
 // buildTestFS creates an in-memory FS with the given locale files.
 func buildTestFS(files map[string]string) fstest.MapFS {

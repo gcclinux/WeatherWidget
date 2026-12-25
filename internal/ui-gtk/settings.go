@@ -19,6 +19,7 @@ import (
 
 	"weatherwidget/assets"
 	"weatherwidget/internal/config"
+	"weatherwidget/internal/geolocation"
 	"weatherwidget/internal/weather/remoteapi"
 )
 
@@ -1838,9 +1839,11 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 	nameEntry.SetPlaceholderText(m.t("settings.locations.namePlaceholder"))
 	nameEntry.SetHExpand(true)
 	searchBtn, _ := gtk.ButtonNewWithLabel(m.t("settings.locations.searchBtn"))
+	locateBtn, _ := gtk.ButtonNewWithLabel(m.t("settings.locations.locateBtn"))
 	nameRow, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 4)
 	nameRow.SetHExpand(true)
 	nameRow.PackStart(nameEntry, true, true, 0)
+	nameRow.PackStart(locateBtn, false, false, 0)
 	nameRow.PackStart(searchBtn, false, false, 0)
 	grid.Attach(nameLabel, 0, 0, 1, 1)
 	grid.Attach(nameRow, 1, 0, 1, 1)
@@ -1889,6 +1892,7 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 		lonEntry.SetSensitive(false)
 		tzEntry.SetSensitive(false)
 		searchBtn.SetSensitive(false)
+		locateBtn.SetSensitive(false)
 	}
 
 	// Status label for search feedback.
@@ -1906,6 +1910,13 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 
 	cityAutoFilled := false
 	suppressEntryChange := false
+	searchGeneration := 0
+	dialogOpen := true
+	locationCtx, cancelLocation := context.WithCancel(context.Background())
+	dlg.Connect("destroy", func() {
+		dialogOpen = false
+		cancelLocation()
+	})
 
 	updateAddBtnState := func() {
 		n, _ := nameEntry.GetText()
@@ -1930,6 +1941,7 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 		nameEntry.SetSensitive(true)
 		regionEntry.SetSensitive(true)
 		searchBtn.SetSensitive(true)
+		locateBtn.SetSensitive(true)
 		refreshList()
 		updateAddBtnState()
 	}
@@ -1938,6 +1950,7 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 		if suppressEntryChange {
 			return
 		}
+		searchGeneration++
 		if cityAutoFilled {
 			cityAutoFilled = false
 			suppressEntryChange = true
@@ -1949,6 +1962,13 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 		}
 		updateAddBtnState()
 	}
+	clearCityDetails := func() {
+		cityAutoFilled = false
+		latEntry.SetText("")
+		lonEntry.SetText("")
+		tzEntry.SetText("")
+		updateAddBtnState()
+	}
 	nameEntry.Connect("changed", onManualFieldEdit)
 	regionEntry.Connect("changed", onManualFieldEdit)
 
@@ -1957,6 +1977,57 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 		if hasLicense {
 			searchBtn.Clicked()
 		}
+	})
+
+	locateBtn.Connect("clicked", func() {
+		if !hasLicense {
+			showErrorDialog(dlg, m.t("error.settings.licenseRequired"))
+			return
+		}
+		confirm := gtk.MessageDialogNew(dlg, gtk.DIALOG_MODAL, gtk.MESSAGE_QUESTION, gtk.BUTTONS_YES_NO, "%s", m.t("settings.locations.locatePrivacy"))
+		response := confirm.Run()
+		confirm.Destroy()
+		if response != gtk.RESPONSE_YES {
+			return
+		}
+		searchGeneration++
+		generation := searchGeneration
+		clearCityDetails()
+		statusLbl.SetText(m.t("settings.locations.searching"))
+		locateBtn.SetSensitive(false)
+		go func() {
+			ctx, cancel := context.WithTimeout(locationCtx, 45*time.Second)
+			defer cancel()
+			result, err := geolocation.Locate(ctx)
+			runOnUI(func() {
+				if !dialogOpen {
+					return
+				}
+				locateBtn.SetSensitive(hasLicense)
+				if generation != searchGeneration {
+					return
+				}
+				if err != nil {
+					statusLbl.SetText(fmt.Sprintf(m.t("settings.locations.locateFailed"), err))
+					return
+				}
+				city := result.City
+				suppressEntryChange = true
+				nameEntry.SetText(city.Name)
+				regionEntry.SetText(city.Region)
+				latEntry.SetText(strconv.FormatFloat(city.Latitude, 'f', -1, 64))
+				lonEntry.SetText(strconv.FormatFloat(city.Longitude, 'f', -1, 64))
+				tzEntry.SetText(city.Timezone)
+				suppressEntryChange = false
+				cityAutoFilled = true
+				updateAddBtnState()
+				if result.IP {
+					statusLbl.SetText(m.t("settings.locations.locateIP"))
+				} else {
+					statusLbl.SetText("✓ " + city.Name + ", " + city.Region)
+				}
+			})
+		}()
 	})
 
 	// Auto-Fill button handler.
@@ -1985,6 +2056,9 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 			provider = m.cfg.APIConfig.Provider
 		}
 
+		searchGeneration++
+		generation := searchGeneration
+		clearCityDetails()
 		statusLbl.SetText(m.t("settings.locations.searching"))
 		searchBtn.SetSensitive(false)
 
@@ -1992,11 +2066,17 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 		region = strings.TrimSpace(region)
 
 		go func() {
-			defer runOnUI(func() { searchBtn.SetSensitive(true) })
+			defer runOnUI(func() {
+				if dialogOpen {
+					searchBtn.SetSensitive(hasLicense)
+				}
+			})
 
 			if provider == "easyweatherwidget" && region == "" {
 				runOnUI(func() {
-					statusLbl.SetText(m.t("error.settings.regionRequiredEww"))
+					if dialogOpen && generation == searchGeneration {
+						statusLbl.SetText(m.t("error.settings.regionRequiredEww"))
+					}
 				})
 				return
 			}
@@ -2010,11 +2090,19 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 				var se *remoteapi.CitySearchError
 				if errors.As(err, &se) && se.Kind == remoteapi.SearchErrRequest {
 					reqErr := se.Err
-					runOnUI(func() { statusLbl.SetText(fmt.Sprintf(m.t("error.settings.searchFailed"), reqErr)) })
+					runOnUI(func() {
+						if dialogOpen && generation == searchGeneration {
+							statusLbl.SetText(fmt.Sprintf(m.t("error.settings.searchFailed"), reqErr))
+						}
+					})
 					return
 				}
 				n := name
-				runOnUI(func() { statusLbl.SetText(fmt.Sprintf(m.t("error.settings.noCityFound"), n)) })
+				runOnUI(func() {
+					if dialogOpen && generation == searchGeneration {
+						statusLbl.SetText(fmt.Sprintf(m.t("error.settings.noCityFound"), n))
+					}
+				})
 				return
 			}
 
@@ -2027,6 +2115,9 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 			fName, fRegion, fTZ := city.Name, city.Region, foundTZ
 			fLat, fLon := city.Latitude, city.Longitude
 			runOnUI(func() {
+				if !dialogOpen || generation != searchGeneration {
+					return
+				}
 				suppressEntryChange = true
 				nameEntry.SetText(fName)
 				regionEntry.SetText(fRegion)
@@ -2095,6 +2186,7 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 			return
 		}
 		cities = result
+		searchGeneration++
 
 		// Clear the form and disable Add City until next Auto-Fill.
 		suppressEntryChange = true

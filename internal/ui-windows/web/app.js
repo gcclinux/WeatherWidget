@@ -59,6 +59,7 @@ const translationTargets = {
   '#btn-save': 'settings.save', '#btn-cancel': 'settings.cancel',
   '#tab-cities .pane-title': 'settings.locations.savedTitle',
   '#btn-add-city': 'settings.locations.addBtn', '#btn-search-city': 'settings.locations.searchBtn',
+  '#btn-locate-city': 'settings.locations.locateBtn',
   'label[for="new-city-name"] span': 'settings.locations.nameLabel',
   'label[for="new-city-region"] span': 'settings.locations.regionLabel',
   'label[for="new-city-tz"] span': 'settings.locations.tzLabel',
@@ -197,10 +198,12 @@ async function applyLanguage(locale) {
     'error.settings.cityNameRequiredSearch', 'error.settings.regionRequiredEww', 'error.settings.apiKeyRequired',
     'error.settings.searchFailed', 'error.settings.saveFailed', 'error.settings.connectionFailed',
     'error.settings.autoStartFailed', 'settings.windows.autofillRequired', 'settings.windows.error', 'settings.windows.apply',
-    'settings.about.version', 'settings.gridMode.metricLimit', 'settings.gridMode.metricOverflow'];
+    'settings.about.version', 'settings.gridMode.metricLimit', 'settings.gridMode.metricOverflow',
+    'settings.locations.locatePrivacy', 'settings.locations.locateFailed', 'settings.locations.locateIP'];
   const values = await window.goGetTranslations(locale, keys);
   translations = values;
   document.documentElement.lang = locale;
+  if (!el('city-location-status').hidden) el('city-location-status').textContent = t('settings.locations.locateIP');
   document.title = t('settings.title');
   Object.entries(translationTargets).forEach(([selector, key]) => {
     const target = document.querySelector(selector);
@@ -449,17 +452,48 @@ el('btn-add-city').addEventListener('click', () => {
   }
   currentConfig.cities.push({name, region, timezone, latitude, longitude});
   ['new-city-name', 'new-city-region', 'new-city-tz', 'new-city-lat', 'new-city-lon'].forEach(id => { el(id).value = ''; });
-  autoFilled = false;
+  clearCityAutofill();
   renderCityList();
 });
 
 function clearCityAutofill() {
   citySearchGeneration++;
   autoFilled = false;
+  el('city-location-status').hidden = true;
   ['new-city-tz', 'new-city-lat', 'new-city-lon'].forEach(id => { el(id).value = ''; });
 }
 ['new-city-name', 'new-city-region'].forEach(id => el(id).addEventListener('input', clearCityAutofill));
 ['sel-provider', 'input-api-key'].forEach(id => el(id).addEventListener('change', clearCityAutofill));
+
+function fillCity(city) {
+  el('new-city-name').value = city.name;
+  el('new-city-region').value = city.region;
+  el('new-city-tz').value = city.timezone;
+  el('new-city-lat').value = city.latitude;
+  el('new-city-lon').value = city.longitude;
+  autoFilled = true;
+}
+
+el('btn-locate-city').addEventListener('click', async () => {
+  if (!window.confirm(t('settings.locations.locatePrivacy'))) return;
+  clearCityAutofill();
+  const generation = citySearchGeneration;
+  const button = el('btn-locate-city');
+  button.disabled = true;
+  try {
+    const result = await window.goLocateCity();
+    if (generation !== citySearchGeneration) return;
+    fillCity(result.city);
+    if (result.ip) {
+      el('city-location-status').textContent = t('settings.locations.locateIP');
+      el('city-location-status').hidden = false;
+    }
+  } catch (err) {
+    if (generation === citySearchGeneration) showToast(format('settings.locations.locateFailed', err), true);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 el('btn-search-city').addEventListener('click', async () => {
   clearCityAutofill();
@@ -474,12 +508,7 @@ el('btn-search-city').addEventListener('click', async () => {
     const city = await window.goSearchCity(name, region,
       el('sel-provider').value, el('input-api-key').value.trim(), selectedLocale);
     if (generation !== citySearchGeneration) return;
-    el('new-city-name').value = city.name;
-    el('new-city-region').value = city.region;
-    el('new-city-tz').value = city.timezone;
-    el('new-city-lat').value = city.latitude;
-    el('new-city-lon').value = city.longitude;
-    autoFilled = true;
+    fillCity(city);
   } catch (err) {
     if (generation === citySearchGeneration) showToast(format('error.settings.searchFailed', err), true);
   } finally {

@@ -19,6 +19,7 @@ import (
 
 	"weatherwidget/assets"
 	"weatherwidget/internal/config"
+	"weatherwidget/internal/geolocation"
 	"weatherwidget/internal/i18n"
 	"weatherwidget/internal/weather"
 	"weatherwidget/winres"
@@ -327,6 +328,11 @@ func (m *Manager) OpenSettings() {
 			return values, nil
 		})
 		bind("goGetMonitors", func() int { return monitorCount() })
+		bind("goLocateCity", func() (geolocation.Result, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			defer cancel()
+			return geolocation.Locate(ctx)
+		})
 		bind("goSearchCity", func(name, region, provider, key, locale string) (config.CityConfig, error) {
 			lm, err := i18n.NewLocaleManager(i18n.LocaleFS)
 			if err != nil {

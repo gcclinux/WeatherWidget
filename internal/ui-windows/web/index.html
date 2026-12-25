@@ -78,11 +78,13 @@
             <label for="new-city-tz"><span></span><input type="text" id="new-city-tz" class="input-text" readonly></label>
             <label for="new-city-lat"><span></span><input type="number" id="new-city-lat" step="any" class="input-text" readonly></label>
             <label for="new-city-lon"><span></span><input type="number" id="new-city-lon" step="any" class="input-text" readonly></label>
+            <button id="btn-locate-city" class="btn btn-secondary" type="button">Use My Location</button>
             <div class="city-add-actions">
               <button id="btn-search-city" class="btn btn-secondary">Search</button>
               <button id="btn-add-city" class="btn btn-accent">+ Add City</button>
             </div>
           </div>
+          <p id="city-location-status" class="setting-hint" hidden></p>
           <ul id="city-list" class="city-list"></ul>
         </div>
       </section>
