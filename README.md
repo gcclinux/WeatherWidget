@@ -51,7 +51,9 @@ location is unavailable, ipwho.is estimates the location from the public IP
 address instead; VPNs and network routing can make that estimate inaccurate.
 Review the result, select **Add City**, and save the settings. Linux requires a
 working desktop location portal for device location; otherwise the IP fallback
-is used.
+is used. If Windows falls back to IP, check **Settings > Privacy & security >
+Location**, including permission for desktop apps, and try again. A more precise
+device location is not guaranteed; manually search for the city if necessary.
 
 In Data Settings, the tinted real-time metrics belong to the Enhanced view's
 six-tile grid. The counter shows how many are selected; deselect one to choose
