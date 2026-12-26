@@ -288,7 +288,7 @@ static WWSettingsController *g_settingsController = nil;
         styleMask:style
         backing:NSBackingStoreBuffered
         defer:NO];
-    panel.title = @"WeatherWidget Settings";
+    panel.title = @"EasyAtmos Settings";
     panel.releasedWhenClosed = NO;
     panel.minSize = NSMakeSize(740, 560);
 
@@ -405,7 +405,7 @@ static WWSettingsController *g_settingsController = nil;
     NSView *content = self.window.contentView;
 
     // Localized window title (strings are available now, unlike in init).
-    self.window.title = [self L:@"settings.title" fallback:@"WeatherWidget Settings"];
+    self.window.title = [self L:@"settings.title" fallback:@"EasyAtmos Settings"];
 
     _tabView = [[NSTabView alloc] initWithFrame:NSMakeRect(12, 52, 796, 656)];
     _tabView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -1128,7 +1128,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     if (!self.viewHealth) return;
     BOOL allow = [self allowsHealthView];
     self.viewHealth.enabled = allow;
-    self.viewHealth.toolTip = allow ? nil : @"Health & Air Quality view requires WeatherWidget Pro (or Demo mode).";
+    self.viewHealth.toolTip = allow ? nil : @"Health & Air Quality view requires EasyAtmos Pro (or Demo mode).";
     if (!allow && self.viewHealth.state == NSControlStateValueOn) {
         self.viewHealth.state = NSControlStateValueOff;
         self.viewEnhanced.state = NSControlStateValueOn;
@@ -2375,7 +2375,7 @@ static NSImage *wwEyeImage(BOOL slash) {
         WWSettingsController *s = weakSelf;
         CGFloat y = docH - 34;
 
-        NSTextField *title = [NSTextField labelWithString:[s L:@"settings.about.appName" fallback:@"WeatherWidget"]];
+        NSTextField *title = [NSTextField labelWithString:[s L:@"settings.about.appName" fallback:@"EasyAtmos (formerly WeatherWidget)"]];
         title.font = [NSFont boldSystemFontOfSize:22];
         title.frame = NSMakeRect(16, y, 744, 28);
         [doc addSubview:title];

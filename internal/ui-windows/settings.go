@@ -201,7 +201,7 @@ func (m *Manager) OpenSettings() {
 			DataPath:  m.appDataDir,
 			AutoFocus: true,
 			WindowOptions: webview2.WindowOptions{
-				Title:  "WeatherWidget Settings",
+				Title:  "EasyAtmos Settings",
 				Width:  winW,
 				Height: winH,
 				Center: centerWin,

@@ -668,7 +668,7 @@ func buildAppearanceTab(m *manager, onViewModeChanged ...func()) (*gtk.Box, *gtk
 	allowHealth := m.cfg.AllowsHealthView()
 	healthRadio.SetSensitive(allowHealth)
 	if !allowHealth {
-		healthRadio.SetTooltipText("Health & Air Quality view requires WeatherWidget Pro (or Demo mode).")
+		healthRadio.SetTooltipText("Health & Air Quality view requires EasyAtmos Pro (or Demo mode).")
 	}
 	switch config.NormalizeViewMode(m.viewMode) {
 	case config.ViewModeSimple:

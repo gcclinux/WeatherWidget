@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=WeatherWidget
-GenericName=Weather Widget
-Comment=Live weather and world clocks on your desktop
+Name=EasyAtmos
+GenericName=Weather & Air Quality HUD
+Comment=Live weather, world clocks, air quality and health HUD on your desktop
 Exec=weatherwidget
 Icon=uk.co.easysmartapps.WeatherWidget
 Terminal=false
 Categories=Utility;
-Keywords=weather;widget;forecast;clock;temperature;
+Keywords=easyatmos;weather;widget;forecast;clock;temperature;aqi;pollution;health;
 StartupNotify=true
 StartupWMClass=weatherwidget

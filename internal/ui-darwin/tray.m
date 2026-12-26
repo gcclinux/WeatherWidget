@@ -152,7 +152,7 @@ uintptr_t createStatusItem(
 
         // Tray button image
         item.button.image = statusItemIcon();
-        item.button.toolTip = @"WeatherWidget";
+        item.button.toolTip = @"EasyAtmos (formerly WeatherWidget)";
 
         WWTrayTarget *target = [[WWTrayTarget alloc] init];
         CFRetain((__bridge CFTypeRef)target); // keep alive

@@ -204,7 +204,7 @@ func newTray(callbacks TrayCallbacks) (*Tray, error) {
 	}
 	t.nid.Size = uint32(unsafe.Sizeof(t.nid))
 
-	tip := "WeatherWidget"
+	tip := "EasyAtmos (formerly WeatherWidget)"
 	copy(t.nid.Tip[:], windows.StringToUTF16(tip))
 
 	ret, _, err := procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&t.nid)))

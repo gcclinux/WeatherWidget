@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=WeatherWidget
-GenericName=Weather Widget
-Comment=Compact desktop weather widget
+Name=EasyAtmos
+GenericName=Weather & Air Quality HUD
+Comment=Desktop weather, world clock, air quality and health HUD
 Exec=weatherwidget
 Icon=${SNAP}/meta/gui/weatherwidget.png
 Terminal=false

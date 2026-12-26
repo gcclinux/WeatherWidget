@@ -312,7 +312,7 @@ function updateHealthViewAvailability() {
   if (!healthOpt) return;
   const allow = allowsHealthViewUI();
   healthOpt.disabled = !allow;
-  healthOpt.title = allow ? '' : 'Health & Air Quality view requires WeatherWidget Pro (or Demo mode).';
+  healthOpt.title = allow ? '' : 'Health & Air Quality view requires EasyAtmos Pro (or Demo mode).';
   if (!allow && sel.value === 'health') {
     sel.value = 'enhanced';
   }

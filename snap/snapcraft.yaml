@@ -1,11 +1,13 @@
 name: weatherwidget
-title: WeatherWidget
-summary: Compact desktop weather widget (GTK3 native)
+title: EasyAtmos (formerly WeatherWidget)
+summary: Desktop Weather, World Clock, Air Quality & Health HUD (GTK3 native)
 description: |
-  WeatherWidget is a compact, customizable weather widget for your Linux desktop.
+  EasyAtmos (formerly WeatherWidget) is a compact, customizable weather, world
+  clock, air quality, and health HUD for your Linux desktop.
   Native GTK3 build with true transparency, system tray via appindicator3,
-  and first-class X11/XWayland support. Supports multiple city locations,
-  opacity/transparency, and customizable weather providers.
+  and first-class X11/XWayland support. Features a Health & Air Quality human
+  body impact view, Enhanced and Classic layouts, multi-city tracking, and
+  selectable health profiles.
 
 confinement: strict
 base: core24

@@ -19,10 +19,10 @@
             ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Weather Widget</DisplayName>
+    <DisplayName>EasyAtmos</DisplayName>
     <PublisherDisplayName>Ricardo Wagemaker</PublisherDisplayName>
     <Logo>assets\StoreLogo.png</Logo>
-    <Description>A lightweight desktop weather widget that displays current conditions and forecasts.</Description>
+    <Description>EasyAtmos (formerly WeatherWidget) — desktop weather, world clock, air quality, and health HUD.</Description>
   </Properties>
 
   <Dependencies>
@@ -39,14 +39,14 @@
     <Application Id="WeatherWidget"
                  Executable="weatherwidget.exe"
                  EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Weather Widget"
-                          Description="Desktop weather widget with real-time conditions"
+      <uap:VisualElements DisplayName="EasyAtmos"
+                          Description="Desktop weather, world clock, air quality, and health HUD (formerly WeatherWidget)"
                           BackgroundColor="transparent"
                           Square150x150Logo="assets\Square150x150Logo.png"
                           Square44x44Logo="assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="assets\Wide310x150Logo.png"
                          Square310x310Logo="assets\Square310x310Logo.png"
-                         ShortName="Weather" />
+                         ShortName="EasyAtmos" />
       </uap:VisualElements>
     </Application>
   </Applications>

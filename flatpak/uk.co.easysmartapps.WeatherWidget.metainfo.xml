@@ -6,11 +6,11 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>AGPL-3.0-or-later</project_license>
 
-  <name>WeatherWidget</name>
-  <summary>Live weather and world clocks</summary>
+  <name>EasyAtmos (formerly WeatherWidget)</name>
+  <summary>Desktop weather, world clocks, air quality and health HUD</summary>
 
   <developer id="uk.co.easysmartapps">
-    <name>WeatherWidget Team</name>
+    <name>EasySmartApps</name>
   </developer>
   
   <branding>
@@ -20,23 +20,25 @@
   
   <description>
     <p>
-      WeatherWidget puts live weather and world clocks on your desktop — a
-      compact, transparent overlay for keeping an eye on conditions in the
-      places that matter.
+      EasyAtmos (formerly WeatherWidget) puts live weather, world clocks, air
+      quality telemetry, and human health impact on your desktop — a compact,
+      transparent overlay for keeping an eye on conditions in the places that
+      matter.
     </p>
     <p>
       Monitor multiple cities at a glance. See temperature, humidity, wind
-      speed and direction, weather conditions, and local time — all updating
-      in real time. The widget is borderless and adjustable in transparency so
-      it blends naturally with your workflow. On X11 desktops it can stay on
-      top of your other windows; on Wayland, window stacking is managed by the
-      compositor.
+      speed and direction, weather conditions, local time, real-time pollution
+      (AQI, PM2.5, PM10, NO₂, O₃, SO₂, CO, NO, NH₃), and an anatomical Health
+      &amp; Air Quality view — all updating in real time. The widget is
+      borderless and adjustable in transparency so it blends naturally with
+      your workflow. On X11 desktops it can stay on top of your other windows;
+      on Wayland, window stacking is managed by the compositor.
     </p>
     <p>Features:</p>
     <ul>
-      <li>Live weather for several cities displayed side by side</li>
+      <li>Live weather for up to 5 cities in Health &amp; Air Quality, Enhanced, or Simple views</li>
+      <li>Human body pollution-impact illustration with tailored Health Profiles</li>
       <li>Real-time clocks showing each city's local time and date</li>
-      <li>Enhanced and Simple views with selectable data fields</li>
       <li>Temperature, description, humidity, wind speed and direction, gusts</li>
       <li>Dew point, pressure, UV index, pollution and Air Quality Index, Feels Like</li>
       <li>Adjustable background transparency (25% / 50% / 75% / 100%)</li>

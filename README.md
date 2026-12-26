@@ -1,39 +1,26 @@
-# EasyWeatherWidget
+# EasyAtmos (formerly WeatherWidget)
 
-WeatherWidget puts live weather and world clocks on your desktop — a compact, transparent overlay that stays on top of your windows so you never lose sight of conditions in the places that matter.
+**EasyAtmos** (formerly WeatherWidget) is a compact, transparent desktop **Weather, World Clock, Air Quality & Health HUD** for macOS, Linux, and Windows.
 
-Monitor up to 5 cities at a glance. See temperature, humidity, wind speed and direction, weather conditions, and local time — all updating in real time. The widget is border-less, always-on-top, and adjustable in transparency so it blends naturally with your workflow.
+Monitor up to 5 cities at a glance — live weather, world clocks, UV index, real-time air pollution (AQI, PM2.5, PM10, NO₂, O₃, SO₂, CO, NO, NH₃), and an anatomical **Health & Air Quality** view showing how active pollutants affect the human body alongside tailored health profiles.
 
 > **Stay Updated:** [Subscribe to the EasySmartApps newsletter](https://easysmartapps.co.uk/subscribe) for product updates, new releases, and announcements.
 
 Features:
 
-- Live weather for up to 5 cities displayed side by side
-- Real-time clocks showing each city's local time and date
-- Settings selectable  elements
--- Enhanced and Simple View
-- - City Name
-- - Weather Icon
-- - Temperature
-- - Feel's Like Temp
-- - Description
-- - Humidity 
--- Wind Speed (km/h, mph, knots)
-- - Global Time settings
-- - Date
-- - Wind direction
-- - Wind Gust
-- - Dew Point
-- - Pressure
-- - UV Index
--- Pollution
--- Air Quality Index
-- Adjustable background transparency (25% / 50% / 75% / 100%)
-- Snap to any screen corner or drag to a custom position
-- Multi-monitor support
-- Celsius or Fahrenheit display
-- Customizable panel — choose exactly which data fields to show
+- Live weather for up to 5 cities displayed in **Health & Air Quality**, **Enhanced**, or **Simple (Classic)** views
+- **Health & Air Quality HUD**: Vector human body illustration highlighting organ impact (Brain & O₂, Eyes & Airways, Lungs & Bronchi, Heart & Blood), severity-coded pollutant bars, UV & AQI badges, and selectable Health Profiles (Everyday Outdoors, Runner & Cyclist, Family & School Run, Sensitive Airways, Open Windows)
+- Real-time world clocks showing each city's local time and date
+- Settings selectable elements:
+  - City Name, Weather Icon, Temperature, Feels Like Temp, Description
+  - Humidity, Wind Speed (km/h, mph, knots), Wind Direction, Wind Gust
+  - Dew Point, Pressure, UV Index, Sunrise, Sunset, Cloud Cover, Visibility, Precipitation Rate
+  - Pollution (CO, NO, NO₂, O₃, SO₂, NH₃, PM2.5, PM10) & Air Quality Index (AQI)
+- Adjustable background transparency (25% / 50% / 75% / 100%) or border-only transparent mode
+- Snap to any screen corner or drag to a custom position with multi-monitor support
+- Celsius, Fahrenheit, or Kelvin display
 - 12 languages supported
+- Built-in Demo Mode (London & New York) to try all features out of the box
 - Launches at start-up and stays out of your way
 
 The native Windows enhanced view uses day/night image backgrounds or a

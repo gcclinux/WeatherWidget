@@ -6,7 +6,7 @@
           "name": "WeatherWidget",
           "version": "2.4.0"
         },
-        "description": "Weather Widget - Desktop weather display",
+        "description": "EasyAtmos (formerly WeatherWidget) - Desktop Weather, Air Quality & Health HUD",
         "minimum-os": "win10",
         "execution-level": "asInvoker",
         "dpi-awareness": "true",
@@ -29,12 +29,12 @@
         "info": {
           "0409": {
             "CompanyName": "Ricardo Wagemaker",
-            "FileDescription": "Weather Widget Desktop Application",
+            "FileDescription": "EasyAtmos — Desktop Weather, Air Quality & Health HUD",
             "FileVersion": "2.4.0",
             "InternalName": "weatherwidget",
             "LegalCopyright": "© 2026 Ricardo Wagemaker",
             "OriginalFilename": "weatherwidget.exe",
-            "ProductName": "Weather Widget",
+            "ProductName": "EasyAtmos (formerly WeatherWidget)",
             "ProductVersion": "2.4.0"
           }
         }

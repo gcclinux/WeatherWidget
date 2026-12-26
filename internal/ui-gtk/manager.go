@@ -240,7 +240,7 @@ func (m *manager) buildWindow() error {
 	}
 	m.win = win
 
-	win.SetTitle("WeatherWidget")
+	win.SetTitle("EasyAtmos")
 	win.SetDecorated(false)
 	win.SetSkipTaskbarHint(true)
 	win.SetSkipPagerHint(true)
