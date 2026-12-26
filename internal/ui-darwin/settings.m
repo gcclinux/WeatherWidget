@@ -24,6 +24,7 @@ extern int  settingsAutostartGetCB(void);
 extern int  settingsAutostartSetCB(int enabled);
 extern char *settingsTestConnectionCB(const char *provider, const char *apiKey);
 extern char *settingsSearchCityCB(const char *provider, const char *apiKey, const char *name, const char *region);
+extern char *settingsLocateCityCB(void);
 
 // ── Supported languages ───────────────────────────────────────────────────────
 // The language list (code / native name / English name / flag path) is now
@@ -166,6 +167,8 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
 @property (nonatomic, strong) NSButton       *addCityBtn;    // enabled only when Auto-Fill succeeds
 @property (nonatomic, strong) NSTextField    *searchStatusLbl; // search feedback label
 @property (nonatomic, assign) BOOL            cityAutoFilled;
+@property (nonatomic, strong) NSButton       *locateCityBtn;   // "Use My Location"
+@property (nonatomic, assign) NSInteger       cityLookupGeneration; // drops stale lookup results
 
 // Widget tab — grid content & display fields
 @property (nonatomic, strong) NSPopUpButton *gridModePop;
@@ -871,13 +874,22 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         // Name row: entry + Auto-Fill button side by side.
         [doc addSubview:[s label:[s L:@"settings.locations.nameLabel" fallback:@"Name"] frame:NSMakeRect(16, y, 90, 20) bold:NO]];
-        s.addNameField = [[NSTextField alloc] initWithFrame:NSMakeRect(110, y - 2, 510, 24)];
+        s.addNameField = [[NSTextField alloc] initWithFrame:NSMakeRect(110, y - 2, 370, 24)];
         s.addNameField.placeholderString = [s L:@"settings.locations.namePlaceholder" fallback:@"City name"];
         s.addNameField.delegate = s;
         s.addNameField.target = s;
         s.addNameField.action = @selector(onNameFieldEnter:);
         if (!hasLic) s.addNameField.enabled = NO;
         [doc addSubview:s.addNameField];
+
+        // "Use My Location" button (geolocation, same as GTK / Windows UIs).
+        NSButton *locateBtn = [NSButton buttonWithTitle:[s L:@"settings.locations.locateBtn" fallback:@"Use My Location"]
+            target:s action:@selector(onLocateCity:)];
+        locateBtn.frame = NSMakeRect(486, y - 2, 134, 26);
+        locateBtn.toolTip = [s L:@"settings.locations.locateBtn" fallback:@"Use My Location"];
+        if (!hasLic) locateBtn.enabled = NO;
+        s.locateCityBtn = locateBtn;
+        [doc addSubview:locateBtn];
 
         NSButton *searchBtn = [NSButton buttonWithTitle:[s L:@"settings.locations.searchBtn" fallback:@"Auto-Fill"]
             target:s action:@selector(onSearchCity:)];
@@ -974,6 +986,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     if (self.addNameField)   self.addNameField.enabled   = hasLic;
     if (self.addRegionField) self.addRegionField.enabled = hasLic;
     if (self.searchCityBtn)  self.searchCityBtn.enabled  = hasLic;
+    if (self.locateCityBtn)  self.locateCityBtn.enabled  = hasLic;
     [self refreshCityList];
     [self updateAddCityBtn];
 }
@@ -1032,6 +1045,9 @@ static NSImage *wwEyeImage(BOOL slash) {
         [self updateActivationCardState];
         [self updateLocationsUnlockedState];
         return;
+    }
+    if (obj == self.addNameField || obj == self.addRegionField) {
+        self.cityLookupGeneration++; // manual edit invalidates in-flight lookups
     }
     if ((obj == self.addNameField || obj == self.addRegionField) && self.cityAutoFilled) {
         self.cityAutoFilled = NO;
@@ -1093,6 +1109,8 @@ static NSImage *wwEyeImage(BOOL slash) {
                             fallback:@"Region, Country is required to search via EasyWeatherWidget."]];
         return;
     }
+
+    self.cityLookupGeneration++; // supersede any in-flight "Use My Location"
 
     // Disable the search button and show the searching label while in-flight.
     NSButton *btn = (NSButton *)sender;
@@ -1370,6 +1388,129 @@ static NSImage *wwEyeImage(BOOL slash) {
     [self updateAddCityBtn];
 
     [self refreshCityList];
+}
+
+// ── Use My Location action ────────────────────────────────────────────────────
+// Mirrors the GTK / Windows behaviour: asks for consent with the privacy note,
+// then calls geolocation.Locate (via settingsLocateCityCB) on a background
+// queue and fills Name, Region, Latitude, Longitude and Timezone.
+- (void)onLocateCity:(id)sender {
+    if (![self hasLicense]) {
+        [self showAlert:[self L:@"settings.locations.addTitle" fallback:@"Add New City"]
+                   info:[self L:@"error.settings.licenseRequired"
+                            fallback:@"Adding cities requires a Pro API key. Configure one in the Provider tab."]];
+        return;
+    }
+
+    NSAlert *confirm = [[[NSAlert alloc] init] autorelease];
+    confirm.alertStyle = NSAlertStyleInformational;
+    confirm.messageText = [self L:@"settings.locations.locateBtn" fallback:@"Use My Location"];
+    confirm.informativeText = [self L:@"settings.locations.locatePrivacy"
+        fallback:@"Use your device location? Your coordinates and IP address will be sent to BigDataCloud to identify your city. If device location is unavailable, your IP address will be sent to ipwho.is instead. IP location may be inaccurate."];
+    [confirm addButtonWithTitle:[self L:@"settings.locations.locateBtn" fallback:@"Use My Location"]];
+    [confirm addButtonWithTitle:[self L:@"settings.cancel" fallback:@"Cancel"]];
+
+    WWSettingsController *weakSelf = self;
+    [confirm beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse rc) {
+        if (rc == NSAlertFirstButtonReturn) {
+            [weakSelf startLocateCity];
+        }
+    }];
+}
+
+- (void)startLocateCity {
+    self.cityLookupGeneration++;
+    NSInteger generation = self.cityLookupGeneration;
+
+    // Clear previous details, like GTK's clearCityDetails().
+    self.cityAutoFilled = NO;
+    self.addLatField.stringValue = @"";
+    self.addLonField.stringValue = @"";
+    self.addTZField.stringValue  = @"";
+    [self updateAddCityBtn];
+
+    self.locateCityBtn.enabled = NO;
+    self.searchStatusLbl.textColor = [NSColor secondaryLabelColor];
+    self.searchStatusLbl.stringValue = [self L:@"settings.locations.searching" fallback:@"Searching..."];
+
+    WWSettingsController *weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        // MRC: retain every result (see note in -onSearchCity:) and release
+        // after the main-thread block has consumed it.
+        NSString *foundName = nil, *foundRegion = nil, *foundLat = nil;
+        NSString *foundLon = nil, *foundTZ = nil, *errorMsg = nil;
+        BOOL fromIP = NO;
+
+        char *cRes = settingsLocateCityCB();
+        if (!cRes) {
+            errorMsg = [@"No data" copy];
+        } else {
+            NSData *resData = [NSData dataWithBytes:cRes length:strlen(cRes)];
+            free(cRes);
+            id res = [NSJSONSerialization JSONObjectWithData:resData options:0 error:nil];
+            if (![res isKindOfClass:[NSDictionary class]]) {
+                errorMsg = [@"Invalid location response" copy];
+            } else {
+                NSString *errField = [res[@"error"] isKindOfClass:[NSString class]] ? res[@"error"] : nil;
+                NSString *rName = [res[@"name"] isKindOfClass:[NSString class]] ? res[@"name"] : nil;
+                NSString *rTZ   = [res[@"timezone"] isKindOfClass:[NSString class]] ? res[@"timezone"] : nil;
+                NSNumber *rLat  = res[@"latitude"];
+                NSNumber *rLon  = res[@"longitude"];
+                if (errField.length > 0) {
+                    errorMsg = [errField copy];
+                } else if (rName.length > 0 && rTZ.length > 0 && rLat && rLon) {
+                    NSString *rRegion = [res[@"region"] isKindOfClass:[NSString class]] ? res[@"region"] : @"";
+                    foundName   = [rName copy];
+                    foundRegion = [rRegion copy];
+                    foundLat    = [[NSString stringWithFormat:@"%f", [rLat doubleValue]] copy];
+                    foundLon    = [[NSString stringWithFormat:@"%f", [rLon doubleValue]] copy];
+                    foundTZ     = [rTZ copy];
+                    fromIP      = [res[@"ip"] boolValue];
+                } else {
+                    errorMsg = [@"location response is incomplete" copy];
+                }
+            }
+        }
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            WWSettingsController *s = weakSelf;
+            if (s && g_settingsController == s) {
+                s.locateCityBtn.enabled = [s hasLicense];
+                if (generation == s.cityLookupGeneration) {
+                    if (errorMsg) {
+                        NSString *fmt = [s L:@"settings.locations.locateFailed"
+                                     fallback:@"Could not determine location: %v"];
+                        s.searchStatusLbl.textColor = [NSColor systemRedColor];
+                        s.searchStatusLbl.stringValue =
+                            [fmt stringByReplacingOccurrencesOfString:@"%v" withString:errorMsg];
+                    } else {
+                        s.addNameField.stringValue   = foundName;
+                        s.addRegionField.stringValue = foundRegion;
+                        s.addLatField.stringValue    = foundLat;
+                        s.addLonField.stringValue    = foundLon;
+                        s.addTZField.stringValue     = foundTZ;
+                        s.cityAutoFilled = YES;
+                        if (fromIP) {
+                            s.searchStatusLbl.textColor = [NSColor systemOrangeColor];
+                            s.searchStatusLbl.stringValue = [s L:@"settings.locations.locateIP"
+                                fallback:@"Approximate location from your IP address. Please check the city before adding it."];
+                        } else {
+                            s.searchStatusLbl.textColor = [NSColor systemGreenColor];
+                            s.searchStatusLbl.stringValue =
+                                [NSString stringWithFormat:@"\u2713 %@, %@", foundName, foundRegion];
+                        }
+                    }
+                    [s updateAddCityBtn];
+                }
+            }
+            [foundName release];
+            [foundRegion release];
+            [foundLat release];
+            [foundLon release];
+            [foundTZ release];
+            [errorMsg release];
+        });
+    });
 }
 
 - (void)showAlert:(NSString *)title info:(NSString *)info {

@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"weatherwidget/internal/geolocation"
 	"weatherwidget/internal/tzlookup"
 	"weatherwidget/internal/weather/remoteapi"
 )
@@ -59,7 +60,67 @@ func settingsSaveCB(newCfgJSON *C.char) {
 //
 //export settingsClosedCB
 func settingsClosedCB() {
+	cancelLocateCity()
 	settingsOpen.Store(0)
+}
+
+var (
+	locateMu     sync.Mutex
+	locateCancel context.CancelFunc
+)
+
+// cancelLocateCity aborts an in-flight "Use My Location" lookup, if any.
+func cancelLocateCity() {
+	locateMu.Lock()
+	if locateCancel != nil {
+		locateCancel()
+		locateCancel = nil
+	}
+	locateMu.Unlock()
+}
+
+// settingsLocateCityCB locates the current device via geolocation.Locate (the
+// same package used by the GTK and Windows settings UIs) and returns a newly
+// allocated JSON C string (which the caller must free). It blocks, so the
+// ObjC side must call it from a background queue.
+//
+//export settingsLocateCityCB
+func settingsLocateCityCB() *C.char {
+	type locateResult struct {
+		Name      string  `json:"name,omitempty"`
+		Region    string  `json:"region,omitempty"`
+		Latitude  float64 `json:"latitude"`
+		Longitude float64 `json:"longitude"`
+		Timezone  string  `json:"timezone,omitempty"`
+		IP        bool    `json:"ip,omitempty"`
+		Error     string  `json:"error,omitempty"`
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	locateMu.Lock()
+	if locateCancel != nil {
+		locateCancel()
+	}
+	locateCancel = cancel
+	locateMu.Unlock()
+	defer cancel()
+
+	result, err := geolocation.Locate(ctx)
+	var out locateResult
+	if err != nil {
+		out.Error = err.Error()
+	} else {
+		out = locateResult{
+			Name:      result.City.Name,
+			Region:    result.City.Region,
+			Latitude:  result.City.Latitude,
+			Longitude: result.City.Longitude,
+			Timezone:  result.City.Timezone,
+			IP:        result.IP,
+		}
+	}
+	b, _ := json.Marshal(out)
+	return C.CString(string(b))
 }
 
 // settingsAutostartGetCB reports whether launch-at-login is currently enabled.

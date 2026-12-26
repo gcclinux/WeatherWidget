@@ -184,6 +184,8 @@ func (m *manager) settingsStrings() map[string]string {
 		"settings.locations.tzPlaceholder", "settings.locations.addBtn",
 		"settings.locations.searchBtn", "settings.locations.searching",
 		"settings.locations.removeBtn",
+		"settings.locations.locateBtn", "settings.locations.locatePrivacy",
+		"settings.locations.locateFailed", "settings.locations.locateIP",
 		"settings.locations.demoBanner.title",
 		"settings.locations.demoBanner.subtitle",
 		"settings.locations.demoBanner.proBtn",
