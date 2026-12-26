@@ -135,6 +135,10 @@ extern void updateCardPollutant(uintptr_t card, int slot, const char *iconPath, 
 // Pass "" or "[]" to hide the ticker.
 extern void updateCardTicker(uintptr_t card, const char *itemsJSON);
 
+// updateCardHealth updates the Health & Air Quality view (human body impact,
+// pollutant severity bars, and health profile guidance) from a JSON payload.
+extern void updateCardHealth(uintptr_t card, const char *healthJSON);
+
 // setCardFieldVisibility shows/hides individual card sub-elements.
 // Field bits — use the DisplayField* constants below.
 extern void setCardFieldVisibility(uintptr_t card, unsigned int fieldMask);
@@ -142,8 +146,8 @@ extern void setCardFieldVisibility(uintptr_t card, unsigned int fieldMask);
 // setCardNoBackground toggles card background visibility (1 = transparent / content only).
 extern void setCardNoBackground(uintptr_t card, int noBg);
 
-// setContainerLayout re-stacks cards vertically (enhanced) or side-by-side
-// (simple).  mode: 0=enhanced/vertical, 1=simple/horizontal.
+// setContainerLayout re-stacks cards vertically (enhanced/health) or
+// side-by-side (simple). mode: 0=enhanced, 1=simple, 2=health.
 extern void setContainerLayout(uintptr_t container, int mode, int cardCount);
 
 // resizeWindowToContainer resizes the window to fit the container's content.
@@ -389,6 +393,12 @@ func nativeUpdateCardTicker(card uintptr, itemsJSON string) {
 	C.updateCardTicker(C.uintptr_t(card), cj)
 }
 
+func nativeUpdateCardHealth(card uintptr, healthJSON string) {
+	cj := C.CString(healthJSON)
+	defer C.free(unsafe.Pointer(cj))
+	C.updateCardHealth(C.uintptr_t(card), cj)
+}
+
 func nativeSetCardPollutantName(card uintptr, slot int, name string) {
 	cn := C.CString(name)
 	defer C.free(unsafe.Pointer(cn))
@@ -423,30 +433,18 @@ func nativeSetCardNoBackground(card uintptr, noBg bool) {
 	C.setCardNoBackground(C.uintptr_t(card), n)
 }
 
-func nativeSetContainerLayout(container uintptr, simpleMode bool, cardCount int) {
-	mode := C.int(0)
-	if simpleMode {
-		mode = 1
-	}
-	C.setContainerLayout(C.uintptr_t(container), mode, C.int(cardCount))
+func nativeSetContainerLayout(container uintptr, viewMode int, cardCount int) {
+	C.setContainerLayout(C.uintptr_t(container), C.int(viewMode), C.int(cardCount))
 }
 
-func nativeResizeWindowToContainer(win, container uintptr, simpleMode bool, cardCount int) {
-	mode := C.int(0)
-	if simpleMode {
-		mode = 1
-	}
-	C.resizeWindowToContainer(C.uintptr_t(win), C.uintptr_t(container), mode, C.int(cardCount))
+func nativeResizeWindowToContainer(win, container uintptr, viewMode int, cardCount int) {
+	C.resizeWindowToContainer(C.uintptr_t(win), C.uintptr_t(container), C.int(viewMode), C.int(cardCount))
 }
 
 // nativeRelayoutContainerAsync re-lays-out the cards + window asynchronously so
 // it runs after already-queued card content updates have been applied.
-func nativeRelayoutContainerAsync(win, container uintptr, simpleMode bool, cardCount int) {
-	mode := C.int(0)
-	if simpleMode {
-		mode = 1
-	}
-	C.relayoutContainerAsync(C.uintptr_t(win), C.uintptr_t(container), mode, C.int(cardCount))
+func nativeRelayoutContainerAsync(win, container uintptr, viewMode int, cardCount int) {
+	C.relayoutContainerAsync(C.uintptr_t(win), C.uintptr_t(container), C.int(viewMode), C.int(cardCount))
 }
 
 func nativeShowCardError(card uintptr, visible bool, text string) {

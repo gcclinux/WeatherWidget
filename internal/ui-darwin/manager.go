@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -139,6 +140,9 @@ func (m *manager) loadConfigAndLocale() {
 	if err != nil {
 		cfg = config.DefaultConfig()
 	}
+	if strings.EqualFold(cfg.APIKeyValue(), "free") {
+		cfg.Cities = config.DefaultCities()
+	}
 	m.cfg = cfg
 	m.opacity = cfg.Opacity
 	if m.opacity == 0 {
@@ -146,6 +150,9 @@ func (m *manager) loadConfigAndLocale() {
 	}
 	m.noBackground = cfg.NoBackground
 	m.viewMode = config.NormalizeViewMode(cfg.ViewMode)
+	if m.viewMode == config.ViewModeHealth && !cfg.AllowsHealthView() {
+		m.viewMode = config.ViewModeEnhanced
+	}
 	m.fontSizeCityTime = cfg.GetFontSizeCityTime()
 	m.fontSizeTempIcon = cfg.GetFontSizeTempIcon()
 	m.fontSizeConditions = cfg.GetFontSizeConditions()
@@ -287,9 +294,9 @@ func (m *manager) buildCards(cities []config.CityConfig) {
 		}
 	}
 
-	simple := m.viewMode == config.ViewModeSimple
-	nativeSetContainerLayout(m.container, simple, cardCount)
-	nativeResizeWindowToContainer(m.win, m.container, simple, cardCount)
+	mode := viewModeInt(m.viewMode)
+	nativeSetContainerLayout(m.container, mode, cardCount)
+	nativeResizeWindowToContainer(m.win, m.container, mode, cardCount)
 
 	// Start clock goroutines.
 	m.stopClock = make(chan struct{})
@@ -417,8 +424,8 @@ func (m *manager) handleWeatherUpdate(results []weather.WeatherResult) {
 	// Async so it runs AFTER the card-content updates above (which are queued
 	// via dispatch_async in the ObjC layer); otherwise it would measure heights
 	// before the pollutant/AQI lines become visible and clip again.
-	simple := m.viewMode == config.ViewModeSimple
-	nativeRelayoutContainerAsync(m.win, m.container, simple, len(cards))
+	mode := viewModeInt(m.viewMode)
+	nativeRelayoutContainerAsync(m.win, m.container, mode, len(cards))
 }
 
 // updateCard pushes fresh WeatherData into one native card view.
@@ -533,7 +540,7 @@ func (m *manager) updateCard(card uintptr, d *weather.WeatherData) {
 	}
 
 	// Pollution info ticker (Enhanced mode only).
-	if m.viewMode != config.ViewModeSimple {
+	if m.viewMode == config.ViewModeEnhanced {
 		tickerItems := weather.PlanPollutionTickerWithWeather(pf, d, tempUnit, m.lm)
 		if len(tickerItems) > 0 {
 			type tickerDTO struct {
@@ -565,6 +572,14 @@ func (m *manager) updateCard(card uintptr, d *weather.WeatherData) {
 		}
 	} else {
 		nativeUpdateCardTicker(card, "")
+	}
+
+	// Health & Air Quality view payload (human body impact, pollutants & profiles).
+	if m.viewMode == config.ViewModeHealth {
+		plan := weather.PlanHealthBody(pf, d, m.lm)
+		if b, err := json.Marshal(plan); err == nil {
+			nativeUpdateCardHealth(card, string(b))
+		}
 	}
 }
 
@@ -642,13 +657,21 @@ func (m *manager) cornerToXY(corner string, monitorIndex int) (int, int) {
 		gap   = 6
 	)
 	var winW, winH int
-	if m.viewMode == config.ViewModeSimple {
+	switch m.viewMode {
+	case config.ViewModeSimple:
 		// kSimpleCardW (178, panel.m) + 2*kCardPad(10). Kept in sync with the
 		// 15%-narrower simple card width.
 		const simpleW = 198
 		winW = simpleW*count + gap*(count-1)
 		winH = 444
-	} else {
+	case config.ViewModeHealth:
+		const (
+			healthW = 600 // kHealthCardW (580) + 2*kCardPad(10)
+			healthH = 290
+		)
+		winW = healthW
+		winH = healthH*count + gap*(count-1)
+	default:
 		winW = cardW
 		winH = cardH*count + gap*(count-1)
 	}
@@ -780,7 +803,7 @@ func (m *manager) manualRefresh() {
 // onSettingsSave persists a new config and rebuilds the UI as needed.
 // It mirrors ui-gtk/manager.go onSettingsSave exactly.
 func (m *manager) onSettingsSave(newCfg *config.Config) error {
-	if !newCfg.HasLicense() {
+	if !newCfg.HasLicense() || strings.EqualFold(newCfg.APIKeyValue(), "free") {
 		newCfg.Cities = config.DefaultCities()
 	}
 
@@ -842,6 +865,10 @@ func (m *manager) onSettingsSave(newCfg *config.Config) error {
 		m.fontSizeTempIcon = newCfg.GetFontSizeTempIcon()
 		m.fontSizeConditions = newCfg.GetFontSizeConditions()
 		m.viewMode = config.NormalizeViewMode(newCfg.ViewMode)
+		if m.viewMode == config.ViewModeHealth && !newCfg.AllowsHealthView() {
+			m.viewMode = config.ViewModeEnhanced
+			newCfg.ViewMode = config.ViewModeEnhanced
+		}
 
 		if localeChanged && m.lm != nil {
 			_ = m.lm.SetLocale(newCfg.Locale)
@@ -879,6 +906,7 @@ func (m *manager) onSettingsSave(newCfg *config.Config) error {
 					m.updateCard(card, results[i].Data)
 				}
 			}
+			nativeRelayoutContainerAsync(m.win, m.container, viewModeInt(m.viewMode), len(cards))
 		}
 		m.applyPosition()
 	}
@@ -926,6 +954,19 @@ func (m *manager) buildProvider(cfg *config.Config) weather.WeatherProvider {
 		provider = "openmeteo"
 	}
 	return remoteapi.NewRemoteAPIAdapter(provider, apiKey)
+}
+
+// viewModeInt maps config.ViewMode to the native panel.m WWViewMode integer.
+// 0 = enhanced, 1 = simple (classic), 2 = health (Health & Air Quality).
+func viewModeInt(vm config.ViewMode) int {
+	switch config.NormalizeViewMode(vm) {
+	case config.ViewModeSimple:
+		return 1
+	case config.ViewModeHealth:
+		return 2
+	default:
+		return 0
+	}
 }
 
 // opacityToAlpha maps the user-facing opacity percent (25–100) to an NSWindow

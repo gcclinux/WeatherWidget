@@ -71,13 +71,16 @@ const (
 	// ViewModeSimple displays cities side-by-side with a vertical list of
 	// weather data (classic layout).
 	ViewModeSimple ViewMode = "simple"
+	// ViewModeHealth displays cities stacked vertically with a human body
+	// pollution-impact illustration, pollutant breakdown, and health profiles.
+	ViewModeHealth ViewMode = "health"
 )
 
 // NormalizeViewMode returns the mode unchanged if it is a known value,
 // otherwise returns ViewModeEnhanced as the safe default.
 func NormalizeViewMode(m ViewMode) ViewMode {
 	switch m {
-	case ViewModeEnhanced, ViewModeSimple:
+	case ViewModeEnhanced, ViewModeSimple, ViewModeHealth:
 		return m
 	default:
 		return ViewModeEnhanced
@@ -462,6 +465,16 @@ func (c *Config) IsPro() bool {
 	return c.APIConfig != nil && c.APIConfig.Provider == "easyweatherwidget" && c.APIKeyValue() != ""
 }
 
+// AllowsHealthView reports whether the Health & Air Quality view mode is
+// permitted for this configuration: enabled in Pro mode and Demo mode,
+// disabled in Free mode (e.g. OpenWeatherMap API key or local database).
+func (c *Config) AllowsHealthView() bool {
+	if c == nil {
+		return true
+	}
+	return c.IsPro() || !c.HasLicense()
+}
+
 // MaxCities returns the maximum number of cities allowed based on the active tier.
 func (c *Config) MaxCities() int {
 	if c.IsPro() {
@@ -505,8 +518,8 @@ func (v ValidationError) Error() string {
 	return v.Field + ": " + v.Message
 }
 
-// DefaultCities returns the built-in cities that work without a license key.
-// These cities are always available for free, even without an API key configured.
+// DefaultCities returns the built-in demo cities (London & New York) that work
+// without a paid license key.
 func DefaultCities() []CityConfig {
 	return []CityConfig{
 		{
@@ -523,13 +536,6 @@ func DefaultCities() []CityConfig {
 			Longitude: -74.0060,
 			Timezone:  "America/New_York",
 		},
-		{
-			Name:      "Amsterdam",
-			Region:    "NL",
-			Latitude:  52.3676,
-			Longitude: 4.9041,
-			Timezone:  "Europe/Amsterdam",
-		},
 	}
 }
 
@@ -544,24 +550,45 @@ func IsDefaultCity(city CityConfig) bool {
 }
 
 // DefaultConfig returns a Config with sensible defaults:
-// three default cities (London, New York, Amsterdam), 120 120-minute refresh,
-// top-right corner, remote_api data source, and EasyWeatherWidget as the
-// default provider (works without a key for the default cities).
+// two default demo cities (London, New York), 120-minute refresh,
+// top-left corner, remote_api data source, Health & Air Quality view mode,
+// and EasyWeatherWidget as the default provider.
 func DefaultConfig() *Config {
 	return &Config{
 		DataSource:         DataSourceRemoteAPI,
 		Cities:             DefaultCities(),
 		RefreshInterval:    120,
-		CornerPosition:     "top-right",
+		CornerPosition:     "top-left",
 		Opacity:            100,
 		Locale:             "en-GB",
 		TemperatureUnit:    TemperatureUnitCelsius,
 		WindSpeedUnit:      WindSpeedUnitKmh,
 		IconTheme:          IconThemeNew,
-		ViewMode:           ViewModeEnhanced,
+		ViewMode:           ViewModeHealth,
 		FontSizeCityTime:   14,
 		FontSizeTempIcon:   32,
-		FontSizeConditions: 10,
+		FontSizeConditions: 11,
+		PollutionFields: &PollutionFields{
+			ShowAQI:            true,
+			ShowCO:             true,
+			ShowNO:             true,
+			ShowNO2:            true,
+			ShowO3:             true,
+			ShowSO2:            false,
+			ShowNH3:            false,
+			ShowPM25:           true,
+			ShowPM10:           true,
+			ShowTicker:         true,
+			TickerProfile:      "custom",
+			TickerPM25:         true,
+			TickerAlert:        true,
+			TickerNewsToday:    true,
+			TickerNewsPrecip:   true,
+			TickerNewsTomorrow: true,
+			TickerWeatherTips:  true,
+			ProfileEveryday:    true,
+			ProfileSensitive:   true,
+		},
 		APIConfig: &APIConfig{
 			Provider: "easyweatherwidget",
 		},

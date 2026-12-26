@@ -29,8 +29,15 @@ static const int kPollSlots = 8;    // CO NO NO2 O3 SO2 NH3 PM2.5 PM10
 // Enhanced card width gives sufficient buffer gap past the metrics grid on the right.
 static const CGFloat kEnhancedCardW = 560;
 static const CGFloat kSimpleCardW   = 178;
+static const CGFloat kHealthCardW   = 580;
 static const CGFloat kCardGap       = 8;
 static const CGFloat kCardPad       = 10;
+
+typedef NS_ENUM(NSInteger, WWViewMode) {
+    WWViewModeEnhanced = 0,
+    WWViewModeSimple   = 1,
+    WWViewModeHealth   = 2,
+};
 
 // Field-visibility bitmask (must match bridge.go DFxxx constants).
 typedef NS_OPTIONS(unsigned int, DFMask) {
@@ -587,6 +594,798 @@ static NSColor *wwStatusColorForLevel(int level) {
 
 @end
 
+// ── Health & Air Quality View (Human Body Illustration + Profiles) ────────────
+
+static NSColor *wwSeverityColor(NSInteger level, CGFloat alpha) {
+    switch (level) {
+        case 1:  return [NSColor colorWithRed:0.13 green:0.77 blue:0.37 alpha:alpha]; // Emerald #22C55E
+        case 2:  return [NSColor colorWithRed:0.52 green:0.80 blue:0.09 alpha:alpha]; // Lime    #84CC16
+        case 3:  return [NSColor colorWithRed:0.96 green:0.62 blue:0.04 alpha:alpha]; // Amber   #F59E0B
+        case 4:  return [NSColor colorWithRed:0.98 green:0.45 blue:0.09 alpha:alpha]; // Orange  #F97316
+        case 5:  return [NSColor colorWithRed:0.94 green:0.27 blue:0.27 alpha:alpha]; // Red     #EF4444
+        default: return [NSColor colorWithRed:0.58 green:0.64 blue:0.72 alpha:alpha]; // Slate   #94A3B8
+    }
+}
+
+// WWBodyImpactView draws a crisp vector human silhouette with 4 glowing
+// anatomical organ zones (Brain & O2, Eyes & Airways, Lungs & Bronchi,
+// Heart & Bloodstream), leader callouts showing active pollutants, and a
+// physiological summary strip at the bottom.
+@interface WWBodyImpactView : NSView {
+    NSArray<NSDictionary *> *_zones;
+    NSString *_summaryNote;
+    NSInteger _overallLevel;
+}
+- (void)updateWithZones:(NSArray<NSDictionary *> *)zones
+            summaryNote:(NSString *)summaryNote
+           overallLevel:(NSInteger)overallLevel;
+@end
+
+@implementation WWBodyImpactView
+
+- (instancetype)initWithFrame:(NSRect)frameRect {
+    self = [super initWithFrame:frameRect];
+    if (!self) return nil;
+    self.translatesAutoresizingMaskIntoConstraints = NO;
+    self.wantsLayer = YES;
+    self.layer.cornerRadius = 10.0;
+    self.layer.borderWidth = 0.75;
+    self.layer.borderColor = [NSColor colorWithWhite:1.0 alpha:0.16].CGColor;
+    self.layer.backgroundColor = [NSColor colorWithRed:0.04 green:0.07 blue:0.13 alpha:0.55].CGColor;
+    _summaryNote = [@"Waiting for air quality telemetry…" copy];
+    return self;
+}
+
+- (NSSize)intrinsicContentSize {
+    return NSMakeSize(226, 194);
+}
+
+- (void)updateWithZones:(NSArray<NSDictionary *> *)zones
+            summaryNote:(NSString *)summaryNote
+           overallLevel:(NSInteger)overallLevel {
+    [_zones release];
+    _zones = [zones copy];
+    [_summaryNote release];
+    _summaryNote = [(summaryNote ?: @"") copy];
+    _overallLevel = overallLevel;
+    [self setNeedsDisplay:YES];
+}
+
+- (NSDictionary *)zoneForID:(NSString *)zid {
+    for (NSDictionary *z in _zones) {
+        if ([z[@"id"] isEqualToString:zid]) return z;
+    }
+    return nil;
+}
+
+- (void)drawRadialGlowAt:(CGPoint)center radius:(CGFloat)radius color:(NSColor *)color ctx:(CGContextRef)ctx {
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    NSColor *cInner = [color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+    if (!cInner) { CGColorSpaceRelease(space); return; }
+    CGFloat r = cInner.redComponent, g = cInner.greenComponent, b = cInner.blueComponent, a = cInner.alphaComponent;
+    CGFloat comps[8] = { r, g, b, a, r, g, b, 0.0 };
+    CGFloat locs[2] = { 0.0, 1.0 };
+    CGGradientRef grad = CGGradientCreateWithColorComponents(space, comps, locs, 2);
+    if (grad) {
+        CGContextDrawRadialGradient(ctx, grad, center, 1.0, center, radius, kCGGradientDrawsAfterEndLocation);
+        CGGradientRelease(grad);
+    }
+    CGColorSpaceRelease(space);
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+    [super drawRect:dirtyRect];
+    CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
+    if (!ctx) return;
+
+    CGFloat W = self.bounds.size.width;
+    CGFloat H = self.bounds.size.height;
+
+    // 1. Subtle HUD horizontal gridlines behind the silhouette.
+    CGContextSaveGState(ctx);
+    CGContextSetStrokeColorWithColor(ctx, [NSColor colorWithWhite:1.0 alpha:0.04].CGColor);
+    CGContextSetLineWidth(ctx, 0.5);
+    for (CGFloat gy = 14; gy < H - 8; gy += 16) {
+        CGContextMoveToPoint(ctx, 8, gy);
+        CGContextAddLineToPoint(ctx, W - 8, gy);
+    }
+    CGContextStrokePath(ctx);
+    CGContextRestoreGState(ctx);
+
+    // Center the 194pt silhouette & callouts vertically within the box (when
+    // 2 health profiles are shown, the box stretches to align with the right column).
+    CGFloat centerOffsetY = floor((H - 194.0) / 2.0) - 18.0;
+    CGContextSaveGState(ctx);
+    CGContextTranslateCTM(ctx, 0.0, centerOffsetY);
+
+    // 2. Lookup live zone severity levels.
+    NSDictionary *zBrain = [self zoneForID:@"brain"];
+    NSDictionary *zUpper = [self zoneForID:@"upper"];
+    NSDictionary *zLungs = [self zoneForID:@"lungs"];
+    NSDictionary *zHeart = [self zoneForID:@"heart"];
+
+    NSInteger lvlBrain = zBrain ? [zBrain[@"level"] integerValue] : 0;
+    NSInteger lvlUpper = zUpper ? [zUpper[@"level"] integerValue] : 0;
+    NSInteger lvlLungs = zLungs ? [zLungs[@"level"] integerValue] : 0;
+    NSInteger lvlHeart = zHeart ? [zHeart[@"level"] integerValue] : 0;
+
+    // Center X of the anatomical silhouette on the left side of the diagram.
+    CGFloat cx = 56.0;
+
+    // 3. Draw human anatomical silhouette (head, neck, shoulders, arms, torso, hips).
+    CGContextSaveGState(ctx);
+    CGMutablePathRef body = CGPathCreateMutable();
+    // Head oval
+    CGPathAddEllipseInRect(body, NULL, CGRectMake(cx - 14.5, 165.0, 29.0, 34.0));
+    CGContextAddPath(ctx, body);
+    CGContextSetFillColorWithColor(ctx, [NSColor colorWithRed:0.55 green:0.78 blue:1.0 alpha:0.10].CGColor);
+    CGContextSetStrokeColorWithColor(ctx, [NSColor colorWithRed:0.78 green:0.89 blue:1.0 alpha:0.55].CGColor);
+    CGContextSetLineWidth(ctx, 1.35);
+    CGContextDrawPath(ctx, kCGPathFillStroke);
+    CGPathRelease(body);
+
+    // Torso, neck, shoulders, arms, and upper legs
+    CGMutablePathRef torso = CGPathCreateMutable();
+    // Start at left neck base
+    CGPathMoveToPoint(torso, NULL, cx - 6.5, 166.0);
+    CGPathAddLineToPoint(torso, NULL, cx - 7.5, 155.0);
+    // Left shoulder & outer arm
+    CGPathAddQuadCurveToPoint(torso, NULL, cx - 26.0, 152.0, cx - 32.0, 138.0);
+    CGPathAddLineToPoint(torso, NULL, cx - 38.0, 92.0);
+    CGPathAddQuadCurveToPoint(torso, NULL, cx - 39.0, 84.0, cx - 33.0, 84.0);
+    CGPathAddLineToPoint(torso, NULL, cx - 28.0, 86.0);
+    // Left inner arm up to armpit
+    CGPathAddLineToPoint(torso, NULL, cx - 23.0, 128.0);
+    // Left torso side down to hip & leg
+    CGPathAddCurveToPoint(torso, NULL, cx - 21.0, 108.0, cx - 23.0, 86.0, cx - 21.0, 68.0);
+    CGPathAddLineToPoint(torso, NULL, cx - 19.0, 32.0);
+    CGPathAddLineToPoint(torso, NULL, cx - 5.0, 32.0);
+    // Inner groin arch
+    CGPathAddLineToPoint(torso, NULL, cx - 2.0, 68.0);
+    CGPathAddQuadCurveToPoint(torso, NULL, cx, 71.0, cx + 2.0, 68.0);
+    // Right leg
+    CGPathAddLineToPoint(torso, NULL, cx + 5.0, 32.0);
+    CGPathAddLineToPoint(torso, NULL, cx + 19.0, 32.0);
+    // Right hip & torso up to armpit
+    CGPathAddLineToPoint(torso, NULL, cx + 21.0, 68.0);
+    CGPathAddCurveToPoint(torso, NULL, cx + 23.0, 86.0, cx + 21.0, 108.0, cx + 23.0, 128.0);
+    // Right inner arm down to hand
+    CGPathAddLineToPoint(torso, NULL, cx + 28.0, 86.0);
+    CGPathAddLineToPoint(torso, NULL, cx + 33.0, 84.0);
+    CGPathAddQuadCurveToPoint(torso, NULL, cx + 39.0, 84.0, cx + 38.0, 92.0);
+    // Right outer arm & shoulder
+    CGPathAddLineToPoint(torso, NULL, cx + 32.0, 138.0);
+    CGPathAddQuadCurveToPoint(torso, NULL, cx + 26.0, 152.0, cx + 7.5, 155.0);
+    CGPathAddLineToPoint(torso, NULL, cx + 6.5, 166.0);
+    CGPathCloseSubpath(torso);
+
+    CGContextAddPath(ctx, torso);
+    CGContextSetFillColorWithColor(ctx, [NSColor colorWithRed:0.55 green:0.78 blue:1.0 alpha:0.10].CGColor);
+    CGContextSetStrokeColorWithColor(ctx, [NSColor colorWithRed:0.78 green:0.89 blue:1.0 alpha:0.55].CGColor);
+    CGContextSetLineWidth(ctx, 1.35);
+    CGContextDrawPath(ctx, kCGPathFillStroke);
+    CGPathRelease(torso);
+    CGContextRestoreGState(ctx);
+
+    // 4. Organ Zone 1: Brain & Nervous System (cranium).
+    CGPoint ptBrain = CGPointMake(cx, 185.0);
+    NSColor *cBrain = wwSeverityColor(lvlBrain, 1.0);
+    [self drawRadialGlowAt:ptBrain radius:(lvlBrain >= 3 ? 17.0 : 12.0)
+                     color:wwSeverityColor(lvlBrain, lvlBrain >= 3 ? 0.55 : 0.30) ctx:ctx];
+    CGContextSaveGState(ctx);
+    CGMutablePathRef brainL = CGPathCreateMutable();
+    CGPathAddEllipseInRect(brainL, NULL, CGRectMake(cx - 10.0, 179.0, 10.5, 14.0));
+    CGPathAddEllipseInRect(brainL, NULL, CGRectMake(cx - 0.5, 179.0, 10.5, 14.0));
+    CGContextAddPath(ctx, brainL);
+    CGContextSetFillColorWithColor(ctx, [cBrain colorWithAlphaComponent:0.45].CGColor);
+    CGContextSetStrokeColorWithColor(ctx, [cBrain colorWithAlphaComponent:0.95].CGColor);
+    CGContextSetLineWidth(ctx, 1.0);
+    CGContextDrawPath(ctx, kCGPathFillStroke);
+    CGPathRelease(brainL);
+    CGContextRestoreGState(ctx);
+
+    // 5. Organ Zone 2: Eyes, Nose & Upper Airways (sinus/throat + trachea).
+    CGPoint ptUpper = CGPointMake(cx, 162.0);
+    NSColor *cUpper = wwSeverityColor(lvlUpper, 1.0);
+    [self drawRadialGlowAt:CGPointMake(cx, 168.0) radius:(lvlUpper >= 3 ? 15.0 : 10.0)
+                     color:wwSeverityColor(lvlUpper, lvlUpper >= 3 ? 0.50 : 0.25) ctx:ctx];
+    CGContextSaveGState(ctx);
+    // Eye/sinus bridge dots
+    CGContextSetFillColorWithColor(ctx, [cUpper colorWithAlphaComponent:0.85].CGColor);
+    CGContextFillEllipseInRect(ctx, CGRectMake(cx - 6.5, 175.0, 4.0, 2.5));
+    CGContextFillEllipseInRect(ctx, CGRectMake(cx + 2.5, 175.0, 4.0, 2.5));
+    // Trachea stem + primary bronchi fork
+    CGContextSetStrokeColorWithColor(ctx, [cUpper colorWithAlphaComponent:0.95].CGColor);
+    CGContextSetLineWidth(ctx, 2.2);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    CGContextMoveToPoint(ctx, cx, 171.0);
+    CGContextAddLineToPoint(ctx, cx, 142.0);
+    CGContextMoveToPoint(ctx, cx, 143.0);
+    CGContextAddLineToPoint(ctx, cx - 8.0, 136.0);
+    CGContextMoveToPoint(ctx, cx, 143.0);
+    CGContextAddLineToPoint(ctx, cx + 8.0, 136.0);
+    CGContextStrokePath(ctx);
+    CGContextRestoreGState(ctx);
+
+    // 6. Organ Zone 3: Lungs & Bronchi (paired lobes).
+    CGPoint ptLungs = CGPointMake(cx + 12.0, 128.0);
+    NSColor *cLungs = wwSeverityColor(lvlLungs, 1.0);
+    [self drawRadialGlowAt:CGPointMake(cx, 126.0) radius:(lvlLungs >= 3 ? 28.0 : 20.0)
+                     color:wwSeverityColor(lvlLungs, lvlLungs >= 3 ? 0.48 : 0.24) ctx:ctx];
+    CGContextSaveGState(ctx);
+    // Left lung (viewer's left)
+    CGMutablePathRef leftLung = CGPathCreateMutable();
+    CGPathMoveToPoint(leftLung, NULL, cx - 3.0, 144.0);
+    CGPathAddCurveToPoint(leftLung, NULL, cx - 15.0, 143.0, cx - 20.0, 126.0, cx - 18.0, 110.0);
+    CGPathAddQuadCurveToPoint(leftLung, NULL, cx - 10.0, 107.0, cx - 3.0, 111.0);
+    CGPathCloseSubpath(leftLung);
+
+    // Right lung (viewer's right, slightly notched for heart)
+    CGMutablePathRef rightLung = CGPathCreateMutable();
+    CGPathMoveToPoint(rightLung, NULL, cx + 3.0, 144.0);
+    CGPathAddCurveToPoint(rightLung, NULL, cx + 15.0, 143.0, cx + 20.0, 126.0, cx + 18.0, 110.0);
+    CGPathAddQuadCurveToPoint(rightLung, NULL, cx + 11.0, 107.0, cx + 6.0, 111.0);
+    CGPathAddQuadCurveToPoint(rightLung, NULL, cx + 9.0, 118.0, cx + 3.0, 125.0);
+    CGPathCloseSubpath(rightLung);
+
+    CGContextSetFillColorWithColor(ctx, [cLungs colorWithAlphaComponent:0.42].CGColor);
+    CGContextSetStrokeColorWithColor(ctx, [cLungs colorWithAlphaComponent:0.95].CGColor);
+    CGContextSetLineWidth(ctx, 1.15);
+    CGContextAddPath(ctx, leftLung);
+    CGContextAddPath(ctx, rightLung);
+    CGContextDrawPath(ctx, kCGPathFillStroke);
+    CGPathRelease(leftLung);
+    CGPathRelease(rightLung);
+    CGContextRestoreGState(ctx);
+
+    // 7. Organ Zone 4: Heart & Bloodstream (anatomical left = viewer's right).
+    CGPoint ptHeart = CGPointMake(cx + 4.5, 114.0);
+    NSColor *cHeart = wwSeverityColor(lvlHeart, 1.0);
+    [self drawRadialGlowAt:ptHeart radius:(lvlHeart >= 3 ? 16.0 : 11.0)
+                     color:wwSeverityColor(lvlHeart, lvlHeart >= 3 ? 0.58 : 0.30) ctx:ctx];
+    CGContextSaveGState(ctx);
+    CGMutablePathRef heart = CGPathCreateMutable();
+    CGFloat hx = ptHeart.x, hy = ptHeart.y;
+    CGPathMoveToPoint(heart, NULL, hx, hy - 6.5);
+    CGPathAddCurveToPoint(heart, NULL, hx - 7.5, hy - 1.5, hx - 7.5, hy + 5.5, hx - 2.5, hy + 6.0);
+    CGPathAddQuadCurveToPoint(heart, NULL, hx, hy + 6.0, hx, hy + 3.0);
+    CGPathAddQuadCurveToPoint(heart, NULL, hx, hy + 6.0, hx + 2.5, hy + 6.0);
+    CGPathAddCurveToPoint(heart, NULL, hx + 7.5, hy + 5.5, hx + 7.5, hy - 1.5, hx, hy - 6.5);
+    CGPathCloseSubpath(heart);
+
+    CGContextAddPath(ctx, heart);
+    CGContextSetFillColorWithColor(ctx, [cHeart colorWithAlphaComponent:0.78].CGColor);
+    CGContextSetStrokeColorWithColor(ctx, [NSColor colorWithWhite:1.0 alpha:0.85].CGColor);
+    CGContextSetLineWidth(ctx, 0.85);
+    CGContextDrawPath(ctx, kCGPathFillStroke);
+    CGPathRelease(heart);
+
+    // Subtle cardiovascular pulse ring when heart stress is raised.
+    if (lvlHeart >= 3) {
+        CGContextSetStrokeColorWithColor(ctx, [cHeart colorWithAlphaComponent:0.65].CGColor);
+        CGContextSetLineWidth(ctx, 1.0);
+        CGContextStrokeEllipseInRect(ctx, CGRectMake(hx - 10.0, hy - 10.0, 20.0, 20.0));
+    }
+    CGContextRestoreGState(ctx);
+
+    // 8. Right-side callouts with crisp leader lines for all 4 zones.
+    struct {
+        NSString *zid;
+        NSString *fallbackName;
+        CGPoint anchor;
+        CGFloat rowY;
+    } callouts[4] = {
+        { @"brain", @"Brain & O₂",      ptBrain, 184.0 },
+        { @"upper", @"Eyes & Airways",  ptUpper, 148.0 },
+        { @"lungs", @"Lungs & Bronchi", ptLungs, 112.0 },
+        { @"heart", @"Heart & Blood",   ptHeart,  76.0 },
+    };
+
+    CGFloat labelX = 116.0;
+    NSFont *nameFont = [NSFont boldSystemFontOfSize:9.5];
+    NSFont *subFont  = [NSFont systemFontOfSize:8.5];
+
+    for (int i = 0; i < 4; i++) {
+        NSDictionary *z = [self zoneForID:callouts[i].zid];
+        NSInteger lvl = z ? [z[@"level"] integerValue] : 0;
+        NSString *zName = z[@"name"] ?: callouts[i].fallbackName;
+        NSArray<NSString *> *polls = [z[@"pollutants"] isKindOfClass:[NSArray class]] ? z[@"pollutants"] : @[];
+        NSString *pollStr = polls.count > 0 ? [polls componentsJoinedByString:@" · "] : @"Clean";
+        NSColor *zc = wwSeverityColor(lvl, 1.0);
+
+        CGFloat ry = callouts[i].rowY;
+        CGPoint anc = callouts[i].anchor;
+
+        // Leader line (anchor -> elbow -> label dot)
+        CGContextSaveGState(ctx);
+        CGContextSetStrokeColorWithColor(ctx, [zc colorWithAlphaComponent:0.65].CGColor);
+        CGContextSetLineWidth(ctx, 0.9);
+        CGContextMoveToPoint(ctx, anc.x + 4.0, anc.y);
+        CGContextAddLineToPoint(ctx, labelX - 10.0, ry + 5.0);
+        CGContextAddLineToPoint(ctx, labelX - 4.0, ry + 5.0);
+        CGContextStrokePath(ctx);
+
+        // Severity dot next to callout
+        CGContextSetFillColorWithColor(ctx, zc.CGColor);
+        CGContextFillEllipseInRect(ctx, CGRectMake(labelX - 2.0, ry + 2.0, 6.0, 6.0));
+        CGContextRestoreGState(ctx);
+
+        // Zone title
+        NSDictionary *nameAttrs = @{
+            NSFontAttributeName: nameFont,
+            NSForegroundColorAttributeName: [NSColor whiteColor],
+        };
+        [zName drawInRect:NSMakeRect(labelX + 7.0, ry - 1.0, W - labelX - 12.0, 13.0)
+           withAttributes:nameAttrs];
+
+        // Pollutants affecting this zone
+        NSMutableParagraphStyle *subPara = [[[NSMutableParagraphStyle alloc] init] autorelease];
+        subPara.lineBreakMode = NSLineBreakByTruncatingTail;
+        NSDictionary *subAttrs = @{
+            NSFontAttributeName: subFont,
+            NSForegroundColorAttributeName: [zc colorWithAlphaComponent:0.95],
+            NSParagraphStyleAttributeName: subPara,
+        };
+        [pollStr drawInRect:NSMakeRect(labelX + 7.0, ry - 12.5, W - labelX - 12.0, 12.0)
+             withAttributes:subAttrs];
+    }
+
+    CGContextRestoreGState(ctx);
+}
+
+- (void)dealloc {
+    [_zones release];
+    [_summaryNote release];
+    [super dealloc];
+}
+
+@end
+
+// WWHealthPanelView is the full Health & Air Quality layout shown inside a
+// WWCityCardView when WWViewModeHealth is active.
+@interface WWHealthPanelView : NSView
+@property (nonatomic, strong) NSTextField *cityLbl;
+@property (nonatomic, strong) NSTextField *timeLbl;
+@property (nonatomic, strong) NSTextField *dateLbl;
+@property (nonatomic, strong) NSImageView *iconView;
+@property (nonatomic, strong) NSTextField *tempLbl;
+@property (nonatomic, strong) NSTextField *uvBadge;
+@property (nonatomic, strong) NSTextField *aqiBadge;
+@property (nonatomic, strong) WWBodyImpactView *bodyView;
+@property (nonatomic, strong) NSStackView *pollutantsStack;
+@property (nonatomic, strong) NSStackView *profilesStack;
+@property (nonatomic, strong) NSView *summaryBar;
+@property (nonatomic, strong) NSView *summaryDot;
+@property (nonatomic, strong) NSTextField *summaryLbl;
+@end
+
+@implementation WWHealthPanelView
+
+static NSTextField *wwBadgeLabel(NSString *text, CGFloat size, NSColor *bg) {
+    NSTextField *f = lbl(text, size, YES);
+    f.alignment = NSTextAlignmentCenter;
+    f.wantsLayer = YES;
+    f.layer.cornerRadius = 6.0;
+    f.layer.masksToBounds = YES;
+    f.layer.backgroundColor = bg.CGColor;
+    [f setContentHuggingPriority:NSLayoutPriorityRequired
+                  forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [f setContentCompressionResistancePriority:NSLayoutPriorityRequired
+                                forOrientation:NSLayoutConstraintOrientationHorizontal];
+    return f;
+}
+
+- (instancetype)initWithCity:(NSString *)city region:(NSString *)region {
+    self = [super initWithFrame:NSZeroRect];
+    if (!self) return nil;
+    self.translatesAutoresizingMaskIntoConstraints = NO;
+
+    // ── Compact Weather Header ────────────────────────────────────────────────
+    _cityLbl = [lbl([NSString stringWithFormat:@"%@, %@", city, region], 14, YES) retain];
+    _timeLbl = [lbl(@"--:--", 13, YES) retain];
+    _timeLbl.textColor = [NSColor colorWithWhite:0.92 alpha:1.0];
+    _dateLbl = [subLbl(@"", 10) retain];
+
+    NSStackView *leftHeader = [NSStackView stackViewWithViews:@[_cityLbl, _timeLbl, _dateLbl]];
+    leftHeader.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    leftHeader.alignment = NSLayoutAttributeBaseline;
+    leftHeader.spacing = 8;
+    leftHeader.translatesAutoresizingMaskIntoConstraints = NO;
+
+    _iconView = [[NSImageView alloc] init];
+    _iconView.translatesAutoresizingMaskIntoConstraints = NO;
+    _iconView.imageScaling = NSImageScaleProportionallyUpOrDown;
+    [NSLayoutConstraint activateConstraints:@[
+        [_iconView.widthAnchor  constraintEqualToConstant:26],
+        [_iconView.heightAnchor constraintEqualToConstant:26],
+    ]];
+
+    _tempLbl = [lbl(@"--°C", 16, YES) retain];
+
+    _uvBadge = [wwBadgeLabel(@" ☀ UV -- ", 9.5, [NSColor colorWithWhite:1.0 alpha:0.12]) retain];
+    _aqiBadge = [wwBadgeLabel(@" AQI -- ", 10, wwSeverityColor(0, 0.30)) retain];
+
+    NSStackView *rightHeader = [NSStackView stackViewWithViews:@[_iconView, _tempLbl, _uvBadge, _aqiBadge]];
+    rightHeader.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    rightHeader.alignment = NSLayoutAttributeCenterY;
+    rightHeader.spacing = 6;
+    rightHeader.translatesAutoresizingMaskIntoConstraints = NO;
+
+    NSView *hdrSpacer = [[[NSView alloc] init] autorelease];
+    hdrSpacer.translatesAutoresizingMaskIntoConstraints = NO;
+    [hdrSpacer setContentHuggingPriority:NSLayoutPriorityDefaultLow
+                          forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+    NSStackView *header = [NSStackView stackViewWithViews:@[leftHeader, hdrSpacer, rightHeader]];
+    header.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    header.alignment = NSLayoutAttributeCenterY;
+    header.spacing = 6;
+    header.translatesAutoresizingMaskIntoConstraints = NO;
+
+    // Thin divider under header
+    NSView *divider = [[[NSView alloc] init] autorelease];
+    divider.translatesAutoresizingMaskIntoConstraints = NO;
+    divider.wantsLayer = YES;
+    divider.layer.backgroundColor = [NSColor colorWithWhite:1.0 alpha:0.12].CGColor;
+    [divider.heightAnchor constraintEqualToConstant:1.0].active = YES;
+
+    // ── Left: Human Body Impact Illustration ──────────────────────────────────
+    _bodyView = [[WWBodyImpactView alloc] initWithFrame:NSZeroRect];
+    [NSLayoutConstraint activateConstraints:@[
+        [_bodyView.widthAnchor  constraintEqualToConstant:226],
+        [_bodyView.heightAnchor constraintGreaterThanOrEqualToConstant:194],
+    ]];
+
+    // ── Right: Pollutants + Health Profiles ───────────────────────────────────
+    NSTextField *pollHdr = subLbl(@"AIR QUALITY & POLLUTANTS", 8.5);
+    pollHdr.font = [NSFont boldSystemFontOfSize:8.5];
+    pollHdr.textColor = [NSColor colorWithWhite:0.72 alpha:1.0];
+    [pollHdr setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
+
+    _pollutantsStack = [[NSStackView alloc] initWithFrame:NSZeroRect];
+    _pollutantsStack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    _pollutantsStack.alignment = NSLayoutAttributeLeading;
+    _pollutantsStack.spacing = 4;
+    _pollutantsStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [_pollutantsStack setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
+
+    NSTextField *profHdr = subLbl(@"HEALTH PROFILES", 8.5);
+    profHdr.font = [NSFont boldSystemFontOfSize:8.5];
+    profHdr.textColor = [NSColor colorWithWhite:0.72 alpha:1.0];
+    [profHdr setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
+
+    _profilesStack = [[NSStackView alloc] initWithFrame:NSZeroRect];
+    _profilesStack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    _profilesStack.alignment = NSLayoutAttributeLeading;
+    _profilesStack.spacing = 4;
+    _profilesStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [_profilesStack setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationVertical];
+
+    NSStackView *rightCol = [NSStackView stackViewWithViews:@[pollHdr, _pollutantsStack, profHdr, _profilesStack]];
+    rightCol.orientation = NSUserInterfaceLayoutOrientationVertical;
+    rightCol.alignment = NSLayoutAttributeLeading;
+    rightCol.spacing = 5;
+    rightCol.translatesAutoresizingMaskIntoConstraints = NO;
+    [rightCol.widthAnchor constraintEqualToConstant:316].active = YES;
+
+    NSStackView *bodyRow = [NSStackView stackViewWithViews:@[_bodyView, rightCol]];
+    bodyRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    bodyRow.alignment = NSLayoutAttributeTop;
+    bodyRow.spacing = 10;
+    bodyRow.translatesAutoresizingMaskIntoConstraints = NO;
+    // Keep left body panel and right column equal height so their bottom edges
+    // always align flush (1 profile expands right profile card; 2 profiles stretch left panel).
+    [_bodyView.heightAnchor constraintEqualToAnchor:bodyRow.heightAnchor].active = YES;
+    [rightCol.heightAnchor constraintEqualToAnchor:bodyRow.heightAnchor].active = YES;
+
+    // ── Full-width Physiological Summary Footer ───────────────────────────────
+    _summaryBar = [[NSView alloc] initWithFrame:NSZeroRect];
+    _summaryBar.translatesAutoresizingMaskIntoConstraints = NO;
+    _summaryBar.wantsLayer = YES;
+    _summaryBar.layer.cornerRadius = 6.0;
+    _summaryBar.layer.borderWidth = 0.5;
+    _summaryBar.layer.borderColor = wwSeverityColor(0, 0.25).CGColor;
+    _summaryBar.layer.backgroundColor = wwSeverityColor(0, 0.14).CGColor;
+
+    _summaryDot = [[NSView alloc] initWithFrame:NSZeroRect];
+    _summaryDot.translatesAutoresizingMaskIntoConstraints = NO;
+    _summaryDot.wantsLayer = YES;
+    _summaryDot.layer.cornerRadius = 3.5;
+    _summaryDot.layer.backgroundColor = wwSeverityColor(0, 1.0).CGColor;
+
+    _summaryLbl = [lbl(@"Waiting for live air quality telemetry…", 9.5, NO) retain];
+    _summaryLbl.textColor = [NSColor colorWithWhite:0.93 alpha:1.0];
+    _summaryLbl.lineBreakMode = NSLineBreakByTruncatingTail;
+
+    [_summaryBar addSubview:_summaryDot];
+    [_summaryBar addSubview:_summaryLbl];
+    [NSLayoutConstraint activateConstraints:@[
+        [_summaryBar.widthAnchor  constraintEqualToConstant:kHealthCardW - 28],
+        [_summaryBar.heightAnchor constraintEqualToConstant:24],
+        [_summaryDot.widthAnchor  constraintEqualToConstant:7],
+        [_summaryDot.heightAnchor constraintEqualToConstant:7],
+        [_summaryDot.leadingAnchor constraintEqualToAnchor:_summaryBar.leadingAnchor constant:10],
+        [_summaryDot.centerYAnchor constraintEqualToAnchor:_summaryBar.centerYAnchor],
+        [_summaryLbl.leadingAnchor constraintEqualToAnchor:_summaryDot.trailingAnchor constant:7],
+        [_summaryLbl.trailingAnchor constraintEqualToAnchor:_summaryBar.trailingAnchor constant:-10],
+        [_summaryLbl.centerYAnchor constraintEqualToAnchor:_summaryBar.centerYAnchor],
+    ]];
+
+    NSStackView *mainStack = [NSStackView stackViewWithViews:@[header, divider, bodyRow, _summaryBar]];
+    mainStack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    mainStack.alignment = NSLayoutAttributeLeading;
+    mainStack.spacing = 7;
+    mainStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self addSubview:mainStack];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [mainStack.leadingAnchor  constraintEqualToAnchor:self.leadingAnchor],
+        [mainStack.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [mainStack.topAnchor      constraintEqualToAnchor:self.topAnchor],
+        [mainStack.bottomAnchor   constraintEqualToAnchor:self.bottomAnchor],
+        [header.widthAnchor       constraintEqualToConstant:kHealthCardW - 28],
+        [divider.widthAnchor      constraintEqualToConstant:kHealthCardW - 28],
+    ]];
+
+    return self;
+}
+
+- (NSView *)makePollutantPill:(NSDictionary *)item width:(CGFloat)pillW {
+    NSView *pill = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
+    pill.translatesAutoresizingMaskIntoConstraints = NO;
+    pill.wantsLayer = YES;
+    pill.layer.cornerRadius = 6.0;
+    pill.layer.borderWidth = 0.5;
+    NSInteger level = [item[@"level"] integerValue];
+    NSColor *sc = wwSeverityColor(level, 1.0);
+    pill.layer.borderColor = [sc colorWithAlphaComponent:0.35].CGColor;
+    pill.layer.backgroundColor = [NSColor colorWithWhite:1.0 alpha:0.06].CGColor;
+
+    // Severity dot
+    NSView *dot = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
+    dot.translatesAutoresizingMaskIntoConstraints = NO;
+    dot.wantsLayer = YES;
+    dot.layer.cornerRadius = 3.5;
+    dot.layer.backgroundColor = sc.CGColor;
+
+    NSTextField *sym = lbl(item[@"symbol"] ?: @"", 10, YES);
+    NSTextField *val = lbl(item[@"valueText"] ?: @"", 9.5, NO);
+    val.textColor = [NSColor colorWithWhite:0.92 alpha:1.0];
+    val.alignment = NSTextAlignmentRight;
+
+    NSTextField *tgt = subLbl(item[@"targets"] ?: @"", 8.0);
+    tgt.textColor = [sc colorWithAlphaComponent:0.90];
+
+    // 5-segment mini bar
+    NSView *barBg = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
+    barBg.translatesAutoresizingMaskIntoConstraints = NO;
+    barBg.wantsLayer = YES;
+    barBg.layer.cornerRadius = 1.5;
+    barBg.layer.backgroundColor = [NSColor colorWithWhite:1.0 alpha:0.12].CGColor;
+
+    NSView *barFill = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
+    barFill.translatesAutoresizingMaskIntoConstraints = NO;
+    barFill.wantsLayer = YES;
+    barFill.layer.cornerRadius = 1.5;
+    barFill.layer.backgroundColor = sc.CGColor;
+    [barBg addSubview:barFill];
+
+    CGFloat frac = MAX(0.18, MIN(1.0, (CGFloat)level / 5.0));
+
+    [pill addSubview:dot];
+    [pill addSubview:sym];
+    [pill addSubview:val];
+    [pill addSubview:tgt];
+    [pill addSubview:barBg];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [pill.widthAnchor constraintEqualToConstant:pillW],
+        [pill.heightAnchor constraintEqualToConstant:34],
+
+        [dot.widthAnchor constraintEqualToConstant:7],
+        [dot.heightAnchor constraintEqualToConstant:7],
+        [dot.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor constant:7],
+        [dot.topAnchor constraintEqualToAnchor:pill.topAnchor constant:7],
+
+        [sym.leadingAnchor constraintEqualToAnchor:dot.trailingAnchor constant:5],
+        [sym.centerYAnchor constraintEqualToAnchor:dot.centerYAnchor],
+
+        [val.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor constant:-7],
+        [val.centerYAnchor constraintEqualToAnchor:dot.centerYAnchor],
+
+        [tgt.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor constant:7],
+        [tgt.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor constant:-4],
+
+        [barBg.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor constant:-7],
+        [barBg.centerYAnchor constraintEqualToAnchor:tgt.centerYAnchor],
+        [barBg.widthAnchor constraintEqualToConstant:44],
+        [barBg.heightAnchor constraintEqualToConstant:3.5],
+
+        [barFill.leadingAnchor constraintEqualToAnchor:barBg.leadingAnchor],
+        [barFill.topAnchor constraintEqualToAnchor:barBg.topAnchor],
+        [barFill.bottomAnchor constraintEqualToAnchor:barBg.bottomAnchor],
+        [barFill.widthAnchor constraintEqualToAnchor:barBg.widthAnchor multiplier:frac],
+    ]];
+    return pill;
+}
+
+- (NSView *)makeProfileRow:(NSDictionary *)item width:(CGFloat)rowW expand:(BOOL)expand {
+    NSView *row = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    row.wantsLayer = YES;
+    row.layer.cornerRadius = 6.0;
+    BOOL isAlert = [item[@"isAlert"] boolValue];
+    NSInteger level = [item[@"level"] integerValue];
+    NSColor *badgeColor = isAlert ? wwSeverityColor(MAX(level, 3), 1.0) : wwSeverityColor(MAX(level, 1), 1.0);
+    row.layer.borderWidth = 0.5;
+    row.layer.borderColor = [badgeColor colorWithAlphaComponent:isAlert ? 0.45 : 0.22].CGColor;
+    row.layer.backgroundColor = [badgeColor colorWithAlphaComponent:isAlert ? 0.14 : 0.06].CGColor;
+
+    NSString *title = [NSString stringWithFormat:@"%@ %@", item[@"icon"] ?: @"🌿", item[@"label"] ?: @""];
+    NSTextField *titleLbl = lbl(title, 9.5, YES);
+
+    NSString *tagText = [NSString stringWithFormat:@" %@ ", item[@"statusTag"] ?: @"Safe"];
+    NSTextField *tagLbl = wwBadgeLabel(tagText, 8.5, [badgeColor colorWithAlphaComponent:0.32]);
+    tagLbl.textColor = [NSColor whiteColor];
+
+    NSTextField *guideLbl = subLbl(item[@"guidance"] ?: @"", 8.5);
+    guideLbl.textColor = [NSColor colorWithWhite:0.86 alpha:1.0];
+    if (expand) {
+        guideLbl.usesSingleLineMode = NO;
+        guideLbl.cell.wraps = YES;
+        guideLbl.lineBreakMode = NSLineBreakByWordWrapping;
+        guideLbl.maximumNumberOfLines = 2;
+        guideLbl.preferredMaxLayoutWidth = rowW - 14.0;
+    } else {
+        guideLbl.lineBreakMode = NSLineBreakByTruncatingTail;
+    }
+
+    if (expand) {
+        // Single-profile mode: grow row height to fill remaining space so its
+        // bottom aligns flush with the left body panel, keeping content vertically centered.
+        [row setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationVertical];
+        NSView *inner = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
+        inner.translatesAutoresizingMaskIntoConstraints = NO;
+        [inner addSubview:titleLbl];
+        [inner addSubview:tagLbl];
+        [inner addSubview:guideLbl];
+        [row addSubview:inner];
+
+        [NSLayoutConstraint activateConstraints:@[
+            [row.widthAnchor constraintEqualToConstant:rowW],
+            [row.heightAnchor constraintGreaterThanOrEqualToConstant:34],
+
+            [inner.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:7],
+            [inner.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-7],
+            [inner.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+            [inner.topAnchor constraintGreaterThanOrEqualToAnchor:row.topAnchor constant:4],
+            [inner.bottomAnchor constraintLessThanOrEqualToAnchor:row.bottomAnchor constant:-4],
+
+            [titleLbl.leadingAnchor constraintEqualToAnchor:inner.leadingAnchor],
+            [titleLbl.topAnchor constraintEqualToAnchor:inner.topAnchor],
+
+            [tagLbl.trailingAnchor constraintEqualToAnchor:inner.trailingAnchor],
+            [tagLbl.centerYAnchor constraintEqualToAnchor:titleLbl.centerYAnchor],
+
+            [guideLbl.leadingAnchor constraintEqualToAnchor:inner.leadingAnchor],
+            [guideLbl.trailingAnchor constraintEqualToAnchor:inner.trailingAnchor],
+            [guideLbl.topAnchor constraintEqualToAnchor:titleLbl.bottomAnchor constant:3],
+            [guideLbl.bottomAnchor constraintEqualToAnchor:inner.bottomAnchor],
+        ]];
+    } else {
+        [row addSubview:titleLbl];
+        [row addSubview:tagLbl];
+        [row addSubview:guideLbl];
+
+        [NSLayoutConstraint activateConstraints:@[
+            [row.widthAnchor constraintEqualToConstant:rowW],
+            [row.heightAnchor constraintEqualToConstant:34],
+
+            [titleLbl.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:7],
+            [titleLbl.topAnchor constraintEqualToAnchor:row.topAnchor constant:4],
+
+            [tagLbl.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-7],
+            [tagLbl.centerYAnchor constraintEqualToAnchor:titleLbl.centerYAnchor],
+
+            [guideLbl.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:7],
+            [guideLbl.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-7],
+            [guideLbl.bottomAnchor constraintEqualToAnchor:row.bottomAnchor constant:-4],
+        ]];
+    }
+    return row;
+}
+
+- (void)updateWithHealthJSON:(NSString *)json {
+    if (json.length == 0) return;
+    NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
+    if (!data) return;
+    id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![parsed isKindOfClass:[NSDictionary class]]) return;
+    NSDictionary *dict = (NSDictionary *)parsed;
+
+    NSInteger overall = [dict[@"overallLevel"] integerValue];
+    NSString *overallLbl = dict[@"overallLabel"] ?: @"--";
+    if (overall >= 1) {
+        _aqiBadge.stringValue = [NSString stringWithFormat:@" AQI %ld · %@ ", (long)overall, overallLbl];
+        _aqiBadge.layer.backgroundColor = wwSeverityColor(overall, 0.35).CGColor;
+    } else {
+        _aqiBadge.stringValue = @" AQI -- ";
+        _aqiBadge.layer.backgroundColor = wwSeverityColor(0, 0.25).CGColor;
+    }
+
+    double uv = [dict[@"uvIndex"] doubleValue];
+    NSInteger uvLvl = [dict[@"uvLevel"] integerValue];
+    _uvBadge.stringValue = [NSString stringWithFormat:@" ☀ UV %.1f ", uv];
+    _uvBadge.layer.backgroundColor = wwSeverityColor(uvLvl, 0.28).CGColor;
+
+    NSArray *zones = [dict[@"zones"] isKindOfClass:[NSArray class]] ? dict[@"zones"] : @[];
+    NSString *summary = [dict[@"summaryNote"] isKindOfClass:[NSString class]] ? dict[@"summaryNote"] : @"";
+    [_bodyView updateWithZones:zones summaryNote:summary overallLevel:overall];
+
+    // Update full-width physiological summary footer bar.
+    _summaryLbl.stringValue = summary.length > 0 ? summary : @"Waiting for live air quality telemetry…";
+    _summaryDot.layer.backgroundColor = wwSeverityColor(overall, 1.0).CGColor;
+    _summaryBar.layer.backgroundColor = wwSeverityColor(overall, overall >= 3 ? 0.22 : 0.14).CGColor;
+    _summaryBar.layer.borderColor = wwSeverityColor(overall, overall >= 3 ? 0.45 : 0.25).CGColor;
+
+    // Rebuild pollutants 2-column grid (up to 6 pollutants to keep card sleek).
+    for (NSView *v in [_pollutantsStack.arrangedSubviews copy]) {
+        [_pollutantsStack removeArrangedSubview:v];
+        [v removeFromSuperview];
+    }
+    NSArray *polls = [dict[@"pollutants"] isKindOfClass:[NSArray class]] ? dict[@"pollutants"] : @[];
+    NSInteger maxPolls = MIN((NSInteger)polls.count, 6);
+    CGFloat pillW = 155.0;
+    if (maxPolls == 0) {
+        NSTextField *empty = subLbl(@"No active pollutant readings yet", 9.0);
+        [_pollutantsStack addArrangedSubview:empty];
+    } else {
+        for (NSInteger i = 0; i < maxPolls; i += 2) {
+            NSMutableArray *rowViews = [NSMutableArray array];
+            [rowViews addObject:[self makePollutantPill:polls[i] width:pillW]];
+            if (i + 1 < maxPolls) {
+                [rowViews addObject:[self makePollutantPill:polls[i + 1] width:pillW]];
+            }
+            NSStackView *rowStack = [NSStackView stackViewWithViews:rowViews];
+            rowStack.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+            rowStack.spacing = 6;
+            rowStack.translatesAutoresizingMaskIntoConstraints = NO;
+            [_pollutantsStack addArrangedSubview:rowStack];
+        }
+    }
+
+    // Rebuild health profiles list (up to 2 profiles for visual balance).
+    for (NSView *v in [_profilesStack.arrangedSubviews copy]) {
+        [_profilesStack removeArrangedSubview:v];
+        [v removeFromSuperview];
+    }
+    NSArray *profs = [dict[@"profiles"] isKindOfClass:[NSArray class]] ? dict[@"profiles"] : @[];
+    NSInteger maxProfs = MIN((NSInteger)profs.count, 2);
+    BOOL expandSingle = (maxProfs == 1);
+    for (NSInteger i = 0; i < maxProfs; i++) {
+        [_profilesStack addArrangedSubview:[self makeProfileRow:profs[i] width:316.0 expand:expandSingle]];
+    }
+}
+
+- (void)dealloc {
+    [_cityLbl release];
+    [_timeLbl release];
+    [_dateLbl release];
+    [_iconView release];
+    [_tempLbl release];
+    [_uvBadge release];
+    [_aqiBadge release];
+    [_bodyView release];
+    [_pollutantsStack release];
+    [_profilesStack release];
+    [_summaryBar release];
+    [_summaryDot release];
+    [_summaryLbl release];
+    [super dealloc];
+}
+
+@end
+
 // ── WWCityCardView ────────────────────────────────────────────────────────────
 
 @interface WWCityCardView : NSView
@@ -630,8 +1429,10 @@ static NSColor *wwStatusColorForLevel(int level) {
 @property (nonatomic, strong) NSStackView *middle;     // enhanced: leftBlock | metricsGrid
 @property (nonatomic, strong) NSStackView *airRow;     // AQI + pollutants
 @property (nonatomic, strong) NSArray<NSLayoutConstraint *> *rootConstraints;
+@property (nonatomic) WWViewMode viewMode;
 @property (nonatomic) BOOL simpleMode;
 @property (nonatomic) BOOL layoutApplied;
+@property (nonatomic, strong) WWHealthPanelView *healthPanel;
 
 // Simple-mode plain-text lines (compact single-line labels, no boxes).
 // Metric order matches _metricTiles: 0=Humidity 1=Wind 2=WindGust 3=DewPoint
@@ -650,7 +1451,8 @@ static NSColor *wwStatusColorForLevel(int level) {
 @property (nonatomic) BOOL isNight;
 @property (nonatomic) BOOL noBackground;
 
-- (void)applyLayoutMode:(BOOL)simple;
+- (void)applyLayoutMode:(WWViewMode)mode;
+- (void)setHealthJSON:(NSString *)json;
 
 @end
 
@@ -879,6 +1681,9 @@ static void wwSetStr(NSString **slot, NSString *s) {
     }
     _simplePollLines = [sPoll copy];        // -copy returns an owned +1 object
 
+    // ── Health & Air Quality Panel (lazy-shown in WWViewModeHealth) ───────────
+    _healthPanel = [[WWHealthPanelView alloc] initWithCity:city region:region];
+
     // ── Error label ───────────────────────────────────────────────────────────
     _errorLbl = lbl(@"⚠ Fetch error", 11, NO);
     _errorLbl.textColor = [NSColor colorWithRed:1.0 green:0.53 blue:0.53 alpha:1.0];
@@ -898,23 +1703,27 @@ static void wwSetStr(NSString **slot, NSString *s) {
         [_rootStack.bottomAnchor   constraintEqualToAnchor:self.bottomAnchor],
     ]];
 
-    [self applyLayoutMode:NO];
+    [self applyLayoutMode:WWViewModeEnhanced];
 
     return self;
 }
 
 // applyLayoutMode rearranges the card's children for the requested view mode.
-// Enhanced (simple==NO): wide horizontal — icon+info on the left, a 3×2 boxed
+// Enhanced (WWViewModeEnhanced): wide horizontal — icon+info on the left, a 3×2 boxed
 //   metrics grid on the right, boxed air-quality row below. Cards stack
 //   vertically (one city under another) in the container.
-// Simple (simple==YES): narrow vertical column — city, icon, big temp,
+// Simple (WWViewModeSimple): narrow vertical column — city, icon, big temp,
 //   description, then compact plain-text metric lines and pollutant lines, then
-//   time/date. Cards sit side by side in the container. ~210 px wide.
-- (void)applyLayoutMode:(BOOL)simple {
+//   time/date. Cards sit side by side in the container. ~178 px wide.
+// Health (WWViewModeHealth): wide environmental HUD — compact weather header,
+//   human body pollution-impact illustration on the left, pollutant severity bars
+//   and health profiles on the right. Cards stack vertically.
+- (void)applyLayoutMode:(WWViewMode)mode {
     // Idempotent: skip the (destructive) rebuild if the mode is unchanged and
     // already applied once. relayoutCards calls this on every layout pass.
-    if (_layoutApplied && _simpleMode == simple) return;
-    _simpleMode = simple;
+    if (_layoutApplied && _viewMode == mode) return;
+    _viewMode = mode;
+    _simpleMode = (mode == WWViewModeSimple);
     _layoutApplied = YES;
 
     // Detach everything from the root stack first.
@@ -933,7 +1742,17 @@ static void wwSetStr(NSString **slot, NSString *s) {
         [v removeFromSuperview];
     }
 
-    if (!simple) {
+    if (mode == WWViewModeHealth) {
+        [_tickerView stopScrolling];
+        [_simpleIconRow setViews:@[] inGravity:NSStackViewGravityLeading];
+
+        [_rootStack setViews:@[_healthPanel, _errorLbl]
+                   inGravity:NSStackViewGravityLeading];
+        _rootStack.orientation = NSUserInterfaceLayoutOrientationVertical;
+        _rootStack.alignment   = NSLayoutAttributeLeading;
+        _rootStack.spacing = 6;
+        [_rootStack setEdgeInsets:NSEdgeInsetsMake(12, 14, 12, 14)];
+    } else if (mode == WWViewModeEnhanced) {
         [_simpleIconRow setViews:@[] inGravity:NSStackViewGravityLeading];
         // Enhanced: metrics as a 3×2 grid beside the icon/info block.
         _leftBlock.orientation = NSUserInterfaceLayoutOrientationHorizontal;
@@ -1027,6 +1846,7 @@ static void wwSetStr(NSString **slot, NSString *s) {
     [_tickerView release];
     [_headerRow release];
     [_feelsPill release];
+    [_healthPanel release];
     [_lastFeelsLabel release];
     [_lastFeelsValue release];
     [_aqiBottomConstraint release];
@@ -1191,8 +2011,11 @@ static void wwSetStr(NSString **slot, NSString *s) {
 
 - (void)applyIconNS:(NSString *)iconPath {
     if (iconPath.length == 0) return;
-    NSImage *img = [[NSImage alloc] initWithContentsOfFile:iconPath];
-    if (img) _iconView.image = img;
+    NSImage *img = [[[NSImage alloc] initWithContentsOfFile:iconPath] autorelease];
+    if (img) {
+        _iconView.image = img;
+        _healthPanel.iconView.image = img;
+    }
 }
 
 - (void)updateWithIconNS:(NSString *)iconPath
@@ -1227,6 +2050,30 @@ static void wwSetStr(NSString **slot, NSString *s) {
     set(_dateLbl,             dateStr);
     set(_tempLbl,             tempStr);
     set(_descLbl,             descStr);
+    // Keep the Health panel's compact weather header in sync (without seconds).
+    set(_healthPanel.cityLbl, city);
+    if (timeStr.length > 0) {
+        // Strip ":SS" from "HH:MM:SS" or "HH:MM:SS AM/PM" for Health view.
+        NSRange firstColon = [timeStr rangeOfString:@":"];
+        NSString *shortTime = timeStr;
+        if (firstColon.location != NSNotFound) {
+            NSUInteger searchStart = NSMaxRange(firstColon);
+            if (searchStart < timeStr.length) {
+                NSRange secondColon = [timeStr rangeOfString:@":"
+                                                     options:0
+                                                       range:NSMakeRange(searchStart, timeStr.length - searchStart)];
+                if (secondColon.location != NSNotFound) {
+                    NSUInteger cutEnd = MIN(secondColon.location + 3, timeStr.length);
+                    shortTime = [timeStr stringByReplacingCharactersInRange:
+                                 NSMakeRange(secondColon.location, cutEnd - secondColon.location)
+                                                                 withString:@""];
+                }
+            }
+        }
+        _healthPanel.timeLbl.stringValue = shortTime;
+    }
+    set(_healthPanel.dateLbl, dateStr);
+    set(_healthPanel.tempLbl, tempStr);
     // The simple-view forecast title is two lines ("Today's\nForecast").
     if (descStr.length > 0) {
         _descLbl.maximumNumberOfLines = [descStr containsString:@"\n"] ? 2 : 1;
@@ -1413,11 +2260,15 @@ static NSString *pollSlotName(int slot) {
 }
 
 - (void)setTickerJSON:(NSString *)json {
-    if (_simpleMode) {
+    if (_viewMode != WWViewModeEnhanced) {
         [_tickerView updateWithJSON:@""];
         return;
     }
     [_tickerView updateWithJSON:json];
+}
+
+- (void)setHealthJSON:(NSString *)json {
+    [_healthPanel updateWithHealthJSON:json];
 }
 
 - (void)applyFontSizes:(CGFloat)cityTime temp:(CGFloat)temp cond:(CGFloat)cond {
@@ -1464,25 +2315,26 @@ static CGFloat measuredHeight(WWCityCardView *card, CGFloat width) {
     return h;
 }
 
-static void relayoutCards(NSView *container, BOOL simple, int count) {
+static void relayoutCards(NSView *container, WWViewMode mode, int count) {
     NSArray<WWCityCardView *> *cards = allCards(container);
     if (!cards.count) return;
 
     // Ensure each card's internal arrangement matches the requested mode.
     for (WWCityCardView *card in cards) {
-        [card applyLayoutMode:simple];
+        [card applyLayoutMode:mode];
     }
 
     CGFloat containerH = container.bounds.size.height;
 
-    if (!simple) {
-        // Enhanced: stack vertically. NSView is bottom-left origin, so place the
-        // first card at the TOP (highest y) and work downward.
+    if (mode != WWViewModeSimple) {
+        // Enhanced & Health: stack vertically. NSView is bottom-left origin,
+        // so place the first card at the TOP (highest y) and work downward.
+        CGFloat cardW = (mode == WWViewModeHealth) ? kHealthCardW : kEnhancedCardW;
         CGFloat y = containerH - kCardPad;
         for (WWCityCardView *card in cards) {
-            CGFloat h = measuredHeight(card, kEnhancedCardW);
+            CGFloat h = measuredHeight(card, cardW);
             y -= h;
-            card.frame = NSMakeRect(kCardPad, y, kEnhancedCardW, h);
+            card.frame = NSMakeRect(kCardPad, y, cardW, h);
             y -= kCardGap;
         }
     } else {
@@ -1496,16 +2348,22 @@ static void relayoutCards(NSView *container, BOOL simple, int count) {
     }
 }
 
-static NSSize containerFitSize(NSView *container, BOOL simple) {
+static NSSize containerFitSize(NSView *container, WWViewMode mode) {
     NSArray<WWCityCardView *> *cards = allCards(container);
-    if (!cards.count) return NSMakeSize(kEnhancedCardW + kCardPad * 2, 300);
+    CGFloat stackedW = (mode == WWViewModeHealth) ? kHealthCardW : kEnhancedCardW;
+    if (!cards.count) return NSMakeSize(stackedW + kCardPad * 2, 300);
 
-    if (!simple) {
+    // Ensure each card's layout mode matches before measuring fittingSize.
+    for (WWCityCardView *card in cards) {
+        [card applyLayoutMode:mode];
+    }
+
+    if (mode != WWViewModeSimple) {
         CGFloat h = kCardPad;
         for (WWCityCardView *card in cards) {
-            h += measuredHeight(card, kEnhancedCardW) + kCardGap;
+            h += measuredHeight(card, stackedW) + kCardGap;
         }
-        return NSMakeSize(kEnhancedCardW + kCardPad * 2, h - kCardGap + kCardPad);
+        return NSMakeSize(stackedW + kCardPad * 2, h - kCardGap + kCardPad);
     } else {
         CGFloat maxH = 0;
         NSInteger n = 0;
@@ -1672,6 +2530,13 @@ void updateCardTicker(uintptr_t cardHandle, const char *itemsJSON) {
     });
 }
 
+void updateCardHealth(uintptr_t cardHandle, const char *healthJSON) {
+    NSString *nJSON = nsFromC(healthJSON);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [(__bridge WWCityCardView *)(void *)cardHandle setHealthJSON:nJSON];
+    });
+}
+
 void setCardFieldVisibility(uintptr_t cardHandle, unsigned int fieldMask) {
     dispatch_async(dispatch_get_main_queue(), ^{
         [(__bridge WWCityCardView *)(void *)cardHandle
@@ -1682,7 +2547,7 @@ void setCardFieldVisibility(uintptr_t cardHandle, unsigned int fieldMask) {
 void setContainerLayout(uintptr_t containerHandle, int mode, int cardCount) {
     run_on_main(^{
         NSView *c = (__bridge NSView *)(void *)containerHandle;
-        relayoutCards(c, (BOOL)mode, cardCount);
+        relayoutCards(c, (WWViewMode)mode, cardCount);
     });
 }
 
@@ -1693,7 +2558,7 @@ void resizeWindowToContainer(uintptr_t winHandle, uintptr_t containerHandle,
         NSView *c   = (__bridge NSView *)(void *)containerHandle;
 
         // 1. Compute the required size from card content.
-        NSSize sz = containerFitSize(c, (BOOL)mode);
+        NSSize sz = containerFitSize(c, (WWViewMode)mode);
 
         // 2. Resize the window (keep top-left anchor), which resizes the
         //    content view / container to match.
@@ -1706,7 +2571,7 @@ void resizeWindowToContainer(uintptr_t winHandle, uintptr_t containerHandle,
 
         // 3. Now that the container has its final height, position the cards
         //    (relayoutCards reads container.bounds.height for top-anchoring).
-        relayoutCards(c, (BOOL)mode, cardCount);
+        relayoutCards(c, (WWViewMode)mode, cardCount);
     });
 }
 
@@ -1747,7 +2612,7 @@ void relayoutContainerAsync(uintptr_t winHandle, uintptr_t containerHandle,
         NSWindow *w = (__bridge NSWindow *)(void *)winHandle;
         NSView *c   = (__bridge NSView *)(void *)containerHandle;
 
-        NSSize sz = containerFitSize(c, (BOOL)mode);
+        NSSize sz = containerFitSize(c, (WWViewMode)mode);
         NSRect f = w.frame;
         CGFloat top = f.origin.y + f.size.height;
         f.size = sz;
@@ -1755,7 +2620,7 @@ void relayoutContainerAsync(uintptr_t winHandle, uintptr_t containerHandle,
         [w setFrame:f display:YES];
         c.frame = w.contentView.bounds;
 
-        relayoutCards(c, (BOOL)mode, cardCount);
+        relayoutCards(c, (WWViewMode)mode, cardCount);
     });
 }
 

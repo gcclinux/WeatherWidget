@@ -223,7 +223,7 @@ func (m *manager) settingsStrings() map[string]string {
 		// Language tab
 		"settings.language.title", "settings.language.subtitle",
 		// Appearance tab
-		"settings.viewMode.title", "settings.viewMode.enhanced", "settings.viewMode.simple",
+		"settings.viewMode.title", "settings.viewMode.enhanced", "settings.viewMode.simple", "settings.viewMode.health",
 		"settings.transparency.title", "settings.startup.autostart",
 		"settings.icons.title", "settings.icons.new", "settings.icons.original",
 		"settings.noBackground.checkbox", "settings.noBackground.note",

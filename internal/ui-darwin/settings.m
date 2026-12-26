@@ -210,6 +210,7 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
 @property (nonatomic, strong) NSButton *profFamily;
 @property (nonatomic, strong) NSButton *profSensitive;
 @property (nonatomic, strong) NSButton *profVentilation;
+@property (nonatomic, strong) NSTextField *healthProfileCount;
 @property (nonatomic, strong) NSButton *tfFeedAlert;
 @property (nonatomic, strong) NSButton *tfFeedToday;
 @property (nonatomic, strong) NSButton *tfFeedPrecip;
@@ -238,6 +239,7 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
 // Appearance tab
 @property (nonatomic, strong) NSButton      *viewEnhanced;
 @property (nonatomic, strong) NSButton      *viewSimple;
+@property (nonatomic, strong) NSButton      *viewHealth;
 @property (nonatomic, strong) NSSlider      *opacitySlider;
 @property (nonatomic, strong) NSTextField   *opacityLabel;
 @property (nonatomic, strong) NSButton      *noBgCheck;
@@ -463,7 +465,7 @@ static NSString *wwMaskApiKey(NSString *key) {
 
         [doc addSubview:[s label:[s L:@"settings.provider.label" fallback:@"Provider"] frame:NSMakeRect(16, y, 72, 20) bold:NO]];
         s.providerPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(92, y - 2, 522, 26) pullsDown:NO];
-        [s.providerPop addItemsWithTitles:@[@"EasyWeatherWidget (Pro)", @"OpenWeatherMap (Free)"]];
+        [s.providerPop addItemsWithTitles:@[@"EasyWeatherWidget (Pro)", @"OpenWeatherMap (Free)", @"Demo Mode"]];
         s.providerPop.target = s;
         s.providerPop.action = @selector(onProviderChanged:);
         [doc addSubview:s.providerPop];
@@ -670,7 +672,67 @@ static NSImage *wwEyeImage(BOOL slash) {
     self.activationCard.hidden = !isProKey;
 }
 
+- (void)resetDemoCitiesOnly {
+    [_cities removeAllObjects];
+    [_cities addObject:[@{
+        @"name": @"London", @"region": @"GB",
+        @"latitude": @(51.5074), @"longitude": @(-0.1278),
+        @"timezone": @"Europe/London"
+    } mutableCopy]];
+    [_cities addObject:[@{
+        @"name": @"New York", @"region": @"US",
+        @"latitude": @(40.7128), @"longitude": @(-74.0060),
+        @"timezone": @"America/New_York"
+    } mutableCopy]];
+    [self refreshCityList];
+}
+
+- (void)applyDemoModeReset {
+    [self setApiKeyValue:@"free"];
+    [self resetDemoCitiesOnly];
+    if (_intervalField) _intervalField.stringValue = @"120";
+
+    // Start Demo Mode in Health & Air Quality view with curated pollutants & profile.
+    if (_viewEnhanced) _viewEnhanced.state = NSControlStateValueOff;
+    if (_viewSimple)   _viewSimple.state   = NSControlStateValueOff;
+    if (_viewHealth)   _viewHealth.state   = NSControlStateValueOn;
+
+    if (_pfAQI)  _pfAQI.state  = NSControlStateValueOn;
+    if (_pfCO)   _pfCO.state   = NSControlStateValueOn;
+    if (_pfNO)   _pfNO.state   = NSControlStateValueOn;
+    if (_pfNO2)  _pfNO2.state  = NSControlStateValueOn;
+    if (_pfO3)   _pfO3.state   = NSControlStateValueOn;
+    if (_pfSO2)  _pfSO2.state  = NSControlStateValueOff;
+    if (_pfNH3)  _pfNH3.state  = NSControlStateValueOff;
+    if (_pfPM25) _pfPM25.state = NSControlStateValueOn;
+    if (_pfPM10) _pfPM10.state = NSControlStateValueOn;
+
+    if (_pfTicker)        _pfTicker.state        = NSControlStateValueOn;
+    if (_profEveryday)    _profEveryday.state    = NSControlStateValueOn;
+    if (_profActive)      _profActive.state      = NSControlStateValueOff;
+    if (_profFamily)      _profFamily.state      = NSControlStateValueOff;
+    if (_profSensitive)   _profSensitive.state   = NSControlStateValueOn;
+    if (_profVentilation) _profVentilation.state = NSControlStateValueOff;
+
+    // Position Demo Mode cleanly at Top-Left (clearing any custom X/Y).
+    if (_cornerPosPop) [_cornerPosPop selectItemAtIndex:0];
+    if (_posXField) _posXField.stringValue = @"";
+    if (_posYField) _posYField.stringValue = @"";
+
+    [self onGridModeChanged:nil];
+}
+
+- (void)updateProviderFieldsEnabledState {
+    BOOL isDemo = (self.providerPop && self.providerPop.indexOfSelectedItem == 2);
+    if (self.apiKeyField) self.apiKeyField.enabled = !isDemo;
+    if (self.apiKeySecureField) self.apiKeySecureField.enabled = !isDemo;
+}
+
 - (void)onProviderChanged:(id)sender {
+    if (self.providerPop.indexOfSelectedItem == 2) {
+        [self applyDemoModeReset];
+    }
+    [self updateProviderFieldsEnabledState];
     [self updateGetApiBtnTitle];
     [self updateActivationCardState];
     [self updateLocationsUnlockedState];
@@ -993,27 +1055,84 @@ static NSImage *wwEyeImage(BOOL slash) {
 
 - (void)updateTickerUnlockedState {
     BOOL pro = [self isPro];
+    BOOL isHealth = (self.viewHealth.state == NSControlStateValueOn);
+    NSString *healthTip = isHealth ? @"Not used in Health & Air Quality view." : nil;
+
     if (self.tickerProCard) {
         self.tickerProCard.hidden = pro;
     }
-    if (self.pfTicker) self.pfTicker.enabled = pro;
+    if (self.pfTicker) {
+        self.pfTicker.enabled = pro && !isHealth;
+        self.pfTicker.toolTip = healthTip;
+    }
+
     NSButton *profs[] = {
         self.profEveryday, self.profActive, self.profFamily, self.profSensitive, self.profVentilation
     };
+    NSInteger profCount = 0;
     for (size_t i = 0; i < sizeof(profs)/sizeof(profs[0]); i++) {
-        if (profs[i]) profs[i].enabled = pro;
+        if (profs[i] && profs[i].state == NSControlStateValueOn) profCount++;
     }
+    if (self.healthProfileCount) {
+        self.healthProfileCount.hidden = !isHealth;
+        self.healthProfileCount.stringValue = [NSString stringWithFormat:@"%ld / 2", (long)profCount];
+    }
+    NSInteger profSelected = 0;
+    for (size_t i = 0; i < sizeof(profs)/sizeof(profs[0]); i++) {
+        NSButton *b = profs[i];
+        if (!b) continue;
+        BOOL checked = (b.state == NSControlStateValueOn);
+        if (checked) profSelected++;
+        BOOL overflow = isHealth && checked && profSelected > 2;
+        BOOL atLimit = isHealth && !checked && profCount >= 2;
+        b.enabled = pro && !atLimit;
+        NSString *title = b.title;
+        if ([title hasSuffix:@" !"]) title = [title substringToIndex:title.length - 2];
+        b.title = overflow ? [title stringByAppendingString:@" !"] : title;
+        b.layer.borderWidth = overflow ? 1 : 0;
+        b.layer.borderColor = [NSColor colorWithRed:0.9 green:0.65 blue:0 alpha:1].CGColor;
+        if (overflow) {
+            b.toolTip = @"Selected, but Health & Air Quality view displays up to 2 profiles.";
+        } else if (atLimit) {
+            b.toolTip = @"Health & Air Quality view displays up to 2 profiles. Deselect one to choose another.";
+        } else {
+            b.toolTip = nil;
+        }
+    }
+
     NSButton *feeds[] = {
         self.tfFeedAlert, self.tfFeedToday, self.tfFeedPrecip, self.tfFeedTomorrow, self.tfFeedTips
     };
     for (size_t i = 0; i < sizeof(feeds)/sizeof(feeds[0]); i++) {
-        if (feeds[i]) feeds[i].enabled = pro;
+        if (feeds[i]) {
+            feeds[i].enabled = pro && !isHealth;
+            feeds[i].toolTip = healthTip;
+        }
     }
     NSButton *tPolls[] = {
         self.tfAQI, self.tfPM25, self.tfPM10, self.tfO3, self.tfNO2, self.tfSO2, self.tfCO, self.tfNO, self.tfNH3
     };
     for (size_t i = 0; i < sizeof(tPolls)/sizeof(tPolls[0]); i++) {
-        if (tPolls[i]) tPolls[i].enabled = pro;
+        if (tPolls[i]) {
+            tPolls[i].enabled = pro && !isHealth;
+            tPolls[i].toolTip = healthTip;
+        }
+    }
+}
+
+- (void)onHealthProfileChanged:(id)sender {
+    [self updateTickerUnlockedState];
+}
+
+- (void)updateHealthViewUnlockedState {
+    if (!self.viewHealth) return;
+    BOOL allow = [self allowsHealthView];
+    self.viewHealth.enabled = allow;
+    self.viewHealth.toolTip = allow ? nil : @"Health & Air Quality view requires WeatherWidget Pro (or Demo mode).";
+    if (!allow && self.viewHealth.state == NSControlStateValueOn) {
+        self.viewHealth.state = NSControlStateValueOff;
+        self.viewEnhanced.state = NSControlStateValueOn;
+        [self onGridModeChanged:nil];
     }
 }
 
@@ -1029,6 +1148,7 @@ static NSImage *wwEyeImage(BOOL slash) {
         }
     }
     [self updateTickerUnlockedState];
+    [self updateHealthViewUnlockedState];
 }
 
 // NSControlTextDidChangeNotification delegate — fired whenever the user edits
@@ -1279,7 +1399,21 @@ static NSImage *wwEyeImage(BOOL slash) {
     }
 }
 
+- (BOOL)isDemoMode {
+    if (self.providerPop && self.providerPop.indexOfSelectedItem == 2) return YES;
+    NSString *liveKey = (self.apiKeyField || self.apiKeySecureField) ? [self currentApiKey] : nil;
+    if (liveKey != nil) {
+        return [liveKey.lowercaseString isEqualToString:@"free"];
+    }
+    NSDictionary *api = self.cfg[@"apiConfig"];
+    NSString *key = api[@"apiKey"] ?: @"";
+    return [key.lowercaseString isEqualToString:@"free"];
+}
+
 - (BOOL)hasLicense {
+    // Demo Mode ("free" key) unlocks Pro features for the 3 built-in demo cities
+    // only — locations must remain locked so users cannot add unsupported cities.
+    if ([self isDemoMode]) return NO;
     if (self.apiKeyField || self.apiKeySecureField) {
         NSString *liveKey = [self currentApiKey];
         if (liveKey.length > 0) return YES;
@@ -1294,13 +1428,34 @@ static NSImage *wwEyeImage(BOOL slash) {
 
 - (BOOL)isPro {
     if (self.providerPop && (self.apiKeyField || self.apiKeySecureField)) {
+        NSInteger idx = self.providerPop.indexOfSelectedItem;
+        if (idx == 2) return YES; // Demo Mode uses Pro testing key ("free")
         NSString *liveKey = [self currentApiKey];
-        if (self.providerPop.indexOfSelectedItem == 0 && liveKey.length > 0) return YES;
+        if (idx == 0 && liveKey.length > 0) return YES;
+        return NO;
     }
     NSDictionary *api = self.cfg[@"apiConfig"];
     NSString *provider = api[@"provider"];
     NSString *key = api[@"apiKey"];
     return [provider isEqualToString:@"easyweatherwidget"] && key && key.length > 0;
+}
+
+- (BOOL)allowsHealthView {
+    // Health & Air Quality view is available in Pro mode or Demo mode,
+    // but NOT in Free mode (OpenWeatherMap key or local database).
+    if (self.providerPop && (self.apiKeyField || self.apiKeySecureField)) {
+        NSInteger idx = self.providerPop.indexOfSelectedItem;
+        if (idx == 2) return YES; // Demo Mode
+        NSString *liveKey = [self currentApiKey];
+        if (liveKey.length > 0) {
+            return idx == 0;
+        }
+        NSDictionary *db = self.cfg[@"databaseConfig"];
+        NSString *dbHost = db[@"host"];
+        if (dbHost && dbHost.length > 0) return NO;
+        return YES;
+    }
+    return [self isPro] || ![self hasLicense];
 }
 
 - (void)onCityUp:(NSButton *)sender {
@@ -1693,8 +1848,33 @@ static NSImage *wwEyeImage(BOOL slash) {
 }
 
 - (void)onGridModeChanged:(id)sender {
+    BOOL isHealth = (self.viewHealth.state == NSControlStateValueOn);
+    NSString *healthTip = isHealth ? @"Not used in Health & Air Quality view." : nil;
+
+    self.gridModePop.enabled = !isHealth;
+    self.gridModePop.toolTip = healthTip;
+
+    NSButton *basicFields[] = {
+        self.dfCity, self.dfIcon, self.dfTemp, self.dfDesc,
+        self.dfTime, self.dfDate
+    };
+    for (size_t i = 0; i < sizeof(basicFields)/sizeof(basicFields[0]); i++) {
+        NSButton *b = basicFields[i];
+        if (!b) continue;
+        b.enabled = !isHealth;
+        b.toolTip = healthTip;
+    }
+
+    NSButton *windRadios[] = { self.windKmh, self.windMph, self.windKnots };
+    for (size_t i = 0; i < sizeof(windRadios)/sizeof(windRadios[0]); i++) {
+        NSButton *b = windRadios[i];
+        if (!b) continue;
+        b.enabled = !isHealth;
+        b.toolTip = healthTip;
+    }
+
     BOOL live = (self.gridModePop.indexOfSelectedItem == 0);
-    BOOL limited = live && self.viewSimple.state != NSControlStateValueOn;
+    BOOL limited = !isHealth && live && self.viewSimple.state != NSControlStateValueOn;
     NSButton *liveMetrics[] = {
         self.dfHumidity, self.dfWind, self.dfWindGust, self.dfDewPoint,
         self.dfPressure, self.dfUVIndex, self.dfSunrise, self.dfSunset,
@@ -1714,15 +1894,20 @@ static NSImage *wwEyeImage(BOOL slash) {
         if (checked) selected++;
         BOOL overflow = limited && checked && selected > 6;
         BOOL unavailable = limited && !checked && count >= 6;
-        b.enabled = live && !unavailable;
+        b.enabled = !isHealth && live && !unavailable;
         NSString *title = b.title;
         if ([title hasSuffix:@" !"]) title = [title substringToIndex:title.length - 2];
         b.title = overflow ? [title stringByAppendingString:@" !"] : title;
         b.layer.borderWidth = overflow ? 1 : 0;
         b.layer.borderColor = [NSColor colorWithRed:0.9 green:0.65 blue:0 alpha:1].CGColor;
-        b.toolTip = overflow ? [self L:@"settings.gridMode.metricOverflow" fallback:@"Selected, but not displayed in the enhanced grid."] :
-            (unavailable ? [self L:@"settings.gridMode.metricLimit" fallback:@"The enhanced grid displays up to six selected metrics. Deselect one to choose another."] : nil);
+        if (isHealth) {
+            b.toolTip = healthTip;
+        } else {
+            b.toolTip = overflow ? [self L:@"settings.gridMode.metricOverflow" fallback:@"Selected, but not displayed in the enhanced grid."] :
+                (unavailable ? [self L:@"settings.gridMode.metricLimit" fallback:@"The enhanced grid displays up to six selected metrics. Deselect one to choose another."] : nil);
+        }
     }
+    [self updateTickerUnlockedState];
 }
 
 // ── Ticker tab ────────────────────────────────────────────────────────────────
@@ -1785,6 +1970,11 @@ static NSImage *wwEyeImage(BOOL slash) {
         y -= 24;
 
         [doc addSubview:[s label:[s L:@"settings.ticker.profilesTitle" fallback:@"Health Profiles"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
+        s.healthProfileCount = [s label:@"" frame:NSMakeRect(330, y, 90, 20) bold:YES];
+        s.healthProfileCount.textColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:1.0];
+        s.healthProfileCount.toolTip = @"Health & Air Quality view displays up to 2 profiles. Deselect one to choose another.";
+        s.healthProfileCount.hidden = YES;
+        [doc addSubview:s.healthProfileCount];
         y -= 26;
 
         CGFloat colW2 = 350, rowH = 24;
@@ -1795,6 +1985,12 @@ static NSImage *wwEyeImage(BOOL slash) {
         s.profSensitive   = [s checkbox:[s L:@"settings.pollution.profile.sensitive" fallback:@"Sensitive Airways"] frame:NSMakeRect(16 + colW2, y, colW2, 20)];
         y -= rowH;
         s.profVentilation = [s checkbox:[s L:@"settings.pollution.profile.ventilation" fallback:@"Open Windows"]    frame:NSMakeRect(16, y, colW2, 20)];
+        for (NSButton *pb in @[s.profEveryday, s.profActive, s.profFamily, s.profSensitive, s.profVentilation]) {
+            pb.target = s;
+            pb.action = @selector(onHealthProfileChanged:);
+            pb.wantsLayer = YES;
+            pb.layer.cornerRadius = 4;
+        }
         y -= 30;
 
         // ── Alerts & News Feed ──
@@ -1970,8 +2166,12 @@ static NSImage *wwEyeImage(BOOL slash) {
         [doc addSubview:s.viewEnhanced];
         s.viewSimple = [NSButton radioButtonWithTitle:[s L:@"settings.viewMode.simple" fallback:@"Simple (classic)"]
             target:s action:@selector(onViewModeRadio:)];
-        s.viewSimple.frame = NSMakeRect(230, y, 200, 20);
+        s.viewSimple.frame = NSMakeRect(220, y, 200, 20);
         [doc addSubview:s.viewSimple];
+        s.viewHealth = [NSButton radioButtonWithTitle:[s L:@"settings.viewMode.health" fallback:@"Health & Air Quality"]
+            target:s action:@selector(onViewModeRadio:)];
+        s.viewHealth.frame = NSMakeRect(424, y, 260, 20);
+        [doc addSubview:s.viewHealth];
         y -= 44;
 
         // Opacity — title on its own row, then the slider + % value on the row
@@ -2314,9 +2514,17 @@ static NSImage *wwEyeImage(BOOL slash) {
     // ── Provider ──
     NSDictionary *api = cfg[@"apiConfig"];
     NSString *provider = api[@"provider"] ?: @"easyweatherwidget";
-    [_providerPop selectItemAtIndex:[provider isEqualToString:@"openweathermap"] ? 1 : 0];
+    NSString *savedKey = api[@"apiKey"] ?: @"";
+    if ([provider isEqualToString:@"openweathermap"]) {
+        [_providerPop selectItemAtIndex:1];
+    } else if ([savedKey.lowercaseString isEqualToString:@"free"]) {
+        [_providerPop selectItemAtIndex:2];
+    } else {
+        [_providerPop selectItemAtIndex:0];
+    }
+    [self updateProviderFieldsEnabledState];
     [self updateGetApiBtnTitle];
-    [self setApiKeyValue:api[@"apiKey"] ?: @""];
+    [self setApiKeyValue:savedKey];
     self.apiKeyVisible = NO;
     _apiKeySecureField.hidden = NO;
     _apiKeyField.hidden = YES;
@@ -2326,12 +2534,17 @@ static NSImage *wwEyeImage(BOOL slash) {
     _intervalField.stringValue = interval ? [interval stringValue] : @"120";
 
     // ── Locations ──
-    [_cities removeAllObjects];
-    NSArray *cityArr = cfg[@"cities"];
-    for (NSDictionary *c in cityArr) {
-        [_cities addObject:[c mutableCopy]];
+    if (_providerPop.indexOfSelectedItem == 2) {
+        [self resetDemoCitiesOnly];
+    } else {
+        [_cities removeAllObjects];
+        NSArray *cityArr = cfg[@"cities"];
+        for (NSDictionary *c in cityArr) {
+            [_cities addObject:[c mutableCopy]];
+        }
+        [self refreshCityList];
     }
-    [self refreshCityList];
+    [self updateLocationsUnlockedState];
 
     // ── Widget: grid mode & display fields (default true) ──
     NSDictionary *df = cfg[@"displayFields"];
@@ -2459,9 +2672,12 @@ static NSImage *wwEyeImage(BOOL slash) {
     NSString *viewMode = cfg[@"viewMode"] ?: @"enhanced";
     if ([viewMode isEqualToString:@"simple"]) {
         _viewSimple.state = NSControlStateValueOn;
+    } else if ([viewMode isEqualToString:@"health"] && [self allowsHealthView]) {
+        _viewHealth.state = NSControlStateValueOn;
     } else {
         _viewEnhanced.state = NSControlStateValueOn;
     }
+    [self updateHealthViewUnlockedState];
     [self onGridModeChanged:nil];
 
     // ── Appearance: opacity ──
@@ -2530,9 +2746,16 @@ static NSImage *wwEyeImage(BOOL slash) {
 
     // ── Provider ──
     NSMutableDictionary *apiCfg = [cfg[@"apiConfig"] mutableCopy] ?: [NSMutableDictionary dictionary];
-    apiCfg[@"provider"] = _providerPop.indexOfSelectedItem == 1 ?
-        @"openweathermap" : @"easyweatherwidget";
-    apiCfg[@"apiKey"] = [self currentApiKey];
+    NSInteger provIdx = _providerPop.indexOfSelectedItem;
+    if (provIdx == 2) {
+        apiCfg[@"provider"] = @"easyweatherwidget";
+        apiCfg[@"apiKey"] = @"free";
+        [cfg removeObjectForKey:@"databaseConfig"];
+        [self resetDemoCitiesOnly];
+    } else {
+        apiCfg[@"provider"] = (provIdx == 1) ? @"openweathermap" : @"easyweatherwidget";
+        apiCfg[@"apiKey"] = [self currentApiKey];
+    }
     cfg[@"apiConfig"] = apiCfg;
 
     NSInteger intervalVal = _intervalField.integerValue;
@@ -2638,7 +2861,13 @@ static NSImage *wwEyeImage(BOOL slash) {
     }
 
     // ── View mode ──
-    cfg[@"viewMode"] = _viewSimple.state == NSControlStateValueOn ? @"simple" : @"enhanced";
+    if (_viewSimple.state == NSControlStateValueOn) {
+        cfg[@"viewMode"] = @"simple";
+    } else if (_viewHealth.state == NSControlStateValueOn && [self allowsHealthView]) {
+        cfg[@"viewMode"] = @"health";
+    } else {
+        cfg[@"viewMode"] = @"enhanced";
+    }
 
     // ── Time & Date formats ──
     cfg[@"timeFormat"] = (_timeFormatPop.indexOfSelectedItem == 1) ? @"12h" : @"24h";
