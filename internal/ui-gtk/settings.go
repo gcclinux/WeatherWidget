@@ -139,9 +139,13 @@ func showSettingsDialog(m *manager) {
 
 	// --- Appearance tab ---
 	var refreshGridMetrics func()
+	var refreshTickerState func()
 	appearanceBox, opacityScale, noBgCheck, iconThemeCombo, getViewMode, getFontSizes, applyPlacement, getTimeDateFormat := buildAppearanceTab(m, func() {
 		if refreshGridMetrics != nil {
 			refreshGridMetrics()
+		}
+		if refreshTickerState != nil {
+			refreshTickerState()
 		}
 	})
 	appearanceLabel, _ := gtk.LabelNew(m.t("settings.tab.appearance"))
@@ -155,7 +159,8 @@ func showSettingsDialog(m *manager) {
 	appendScrolledPage(widgetBox, widgetLabel)
 
 	// --- Ticker Settings tab ---
-	tickerBox, applyTickerFields, unlockTickerFn := buildTickerTab(m)
+	tickerBox, applyTickerFields, unlockTickerFn := buildTickerTab(m, getViewMode)
+	refreshTickerState = unlockTickerFn
 	unlockPollution = func() {
 		unlockPollutionFn()
 		unlockTickerFn()
@@ -325,9 +330,12 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 	providerCombo, _ := gtk.ComboBoxTextNew()
 	providerCombo.AppendText("EasyWeatherWidget (Pro)")
 	providerCombo.AppendText("OpenWeatherMap (Free)")
+	providerCombo.AppendText("Demo Mode")
 	selectedProvider := 0
 	if m.cfg.APIConfig != nil && m.cfg.APIConfig.Provider == "openweathermap" {
 		selectedProvider = 1
+	} else if m.cfg.APIConfig != nil && strings.EqualFold(strings.TrimSpace(m.cfg.APIConfig.APIKey), "free") {
+		selectedProvider = 2
 	}
 	providerCombo.SetActive(selectedProvider)
 
@@ -350,6 +358,15 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 	if m.cfg.APIConfig != nil {
 		apiKeyEntry.SetText(m.cfg.APIConfig.APIKey)
 	}
+	apiKeyEntry.SetSensitive(selectedProvider != 2)
+	providerCombo.Connect("changed", func() {
+		if providerCombo.GetActive() == 2 {
+			apiKeyEntry.SetText("free")
+			apiKeyEntry.SetSensitive(false)
+		} else {
+			apiKeyEntry.SetSensitive(true)
+		}
+	})
 	apiKeyRow.PackStart(apiKeyEntry, true, true, 0)
 
 	toggleKeyBtn, _ := gtk.ButtonNewFromIconName("view-reveal-symbolic", gtk.ICON_SIZE_BUTTON)
@@ -569,24 +586,42 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 	saveAPIBtn.Connect("clicked", func() {
 		newCfg := *m.cfg
 		provIdx := providerCombo.GetActive()
-		providerValue := "easyweatherwidget"
-		if provIdx == 1 {
-			providerValue = "openweathermap"
-		}
-		apiKey, _ := apiKeyEntry.GetText()
-		newCfg.APIConfig = &config.APIConfig{
-			Provider: providerValue,
-			APIKey:   strings.TrimSpace(apiKey),
-		}
-		if getCities != nil {
-			newCfg.Cities = getCities()
-		}
-		if len(newCfg.Cities) == 0 {
+		if provIdx == 2 {
+			// Demo Mode: reset to the 2 built-in demo cities, Health & Air Quality
+			// view, Top-Left corner, and curated pollutant/profile preset.
+			def := config.DefaultConfig()
+			newCfg.APIConfig = &config.APIConfig{
+				Provider: "easyweatherwidget",
+				APIKey:   "free",
+			}
+			newCfg.DatabaseConfig = nil
 			newCfg.Cities = config.DefaultCities()
-		}
-		intervalStr, _ := intervalEntry.GetText()
-		if v, err := strconv.Atoi(strings.TrimSpace(intervalStr)); err == nil && v >= 10 && v <= 120 {
-			newCfg.RefreshInterval = v
+			newCfg.RefreshInterval = 120
+			newCfg.ViewMode = config.ViewModeHealth
+			newCfg.CornerPosition = "top-left"
+			newCfg.CustomX = nil
+			newCfg.CustomY = nil
+			newCfg.PollutionFields = def.PollutionFields
+		} else {
+			providerValue := "easyweatherwidget"
+			if provIdx == 1 {
+				providerValue = "openweathermap"
+			}
+			apiKey, _ := apiKeyEntry.GetText()
+			newCfg.APIConfig = &config.APIConfig{
+				Provider: providerValue,
+				APIKey:   strings.TrimSpace(apiKey),
+			}
+			if getCities != nil {
+				newCfg.Cities = getCities()
+			}
+			if len(newCfg.Cities) == 0 {
+				newCfg.Cities = config.DefaultCities()
+			}
+			intervalStr, _ := intervalEntry.GetText()
+			if v, err := strconv.Atoi(strings.TrimSpace(intervalStr)); err == nil && v >= 10 && v <= 120 {
+				newCfg.RefreshInterval = v
+			}
 		}
 		if err := m.onSettingsSave(&newCfg); err != nil {
 			showErrorDialog(parent, fmt.Sprintf(m.t("error.settings.saveFailed"), err))
@@ -625,16 +660,35 @@ func buildAppearanceTab(m *manager, onViewModeChanged ...func()) (*gtk.Box, *gtk
 	viewModeRow, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 12)
 	enhancedRadio, _ := gtk.RadioButtonNewWithLabelFromWidget(nil, m.t("settings.viewMode.enhanced"))
 	simpleRadio, _ := gtk.RadioButtonNewWithLabelFromWidget(enhancedRadio, m.t("settings.viewMode.simple"))
-	if config.NormalizeViewMode(m.viewMode) == config.ViewModeSimple {
+	healthLabel := m.t("settings.viewMode.health")
+	if healthLabel == "" || healthLabel == "settings.viewMode.health" {
+		healthLabel = "Health & Air Quality"
+	}
+	healthRadio, _ := gtk.RadioButtonNewWithLabelFromWidget(enhancedRadio, healthLabel)
+	allowHealth := m.cfg.AllowsHealthView()
+	healthRadio.SetSensitive(allowHealth)
+	if !allowHealth {
+		healthRadio.SetTooltipText("Health & Air Quality view requires WeatherWidget Pro (or Demo mode).")
+	}
+	switch config.NormalizeViewMode(m.viewMode) {
+	case config.ViewModeSimple:
 		simpleRadio.SetActive(true)
-	} else {
+	case config.ViewModeHealth:
+		if allowHealth {
+			healthRadio.SetActive(true)
+		} else {
+			enhancedRadio.SetActive(true)
+		}
+	default:
 		enhancedRadio.SetActive(true)
 	}
 	viewModeRow.PackStart(enhancedRadio, false, false, 0)
 	viewModeRow.PackStart(simpleRadio, false, false, 0)
+	viewModeRow.PackStart(healthRadio, false, false, 0)
 	vbox.PackStart(viewModeRow, false, false, 0)
 	if len(onViewModeChanged) > 0 {
 		simpleRadio.Connect("toggled", onViewModeChanged[0])
+		healthRadio.Connect("toggled", onViewModeChanged[0])
 	}
 
 	viewModeSep, _ := gtk.SeparatorNew(gtk.ORIENTATION_HORIZONTAL)
@@ -837,6 +891,9 @@ func buildAppearanceTab(m *manager, onViewModeChanged ...func()) (*gtk.Box, *gtk
 	getViewMode := func() config.ViewMode {
 		if simpleRadio.GetActive() {
 			return config.ViewModeSimple
+		}
+		if healthRadio.GetActive() && m.cfg.AllowsHealthView() {
+			return config.ViewModeHealth
 		}
 		return config.ViewModeEnhanced
 	}
@@ -1345,9 +1402,26 @@ func buildWidgetTab(m *manager, getViewMode func() config.ViewMode, registerRefr
 		sc.AddProvider(metricCSS, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 		sc.AddClass("grid-metric")
 	}
+	var windRadios []*gtk.RadioButton
+	basicDisplayChecks := []*gtk.CheckButton{chkCity, chkIcon, chkTemp, chkDesc, chkTime, chkDate}
 	updateLiveMetricSensitivity := func() {
+		isHealth := getViewMode() == config.ViewModeHealth
+		healthTip := ""
+		if isHealth {
+			healthTip = "Not used in Health & Air Quality view."
+		}
+		gridModeCombo.SetSensitive(!isHealth)
+		gridModeCombo.SetTooltipText(healthTip)
+		for _, c := range basicDisplayChecks {
+			c.SetSensitive(!isHealth)
+			c.SetTooltipText(healthTip)
+		}
+		for _, rb := range windRadios {
+			rb.SetSensitive(!isHealth)
+			rb.SetTooltipText(healthTip)
+		}
 		live := gridModeCombo.GetActiveID() == "live"
-		limited := live && getViewMode() == config.ViewModeEnhanced
+		limited := !isHealth && live && getViewMode() == config.ViewModeEnhanced
 		count := 0
 		for _, c := range liveMetricChecks {
 			if c.GetActive() {
@@ -1363,12 +1437,14 @@ func buildWidgetTab(m *manager, getViewMode func() config.ViewMode, registerRefr
 			}
 			overflow := limited && c.GetActive() && selected > maxMetricTiles
 			unavailable := limited && !c.GetActive() && count >= maxMetricTiles
-			c.SetSensitive(live && !unavailable)
+			c.SetSensitive(!isHealth && live && !unavailable)
 			sc, _ := c.GetStyleContext()
 			sc.RemoveClass("grid-metric-overflow")
 			c.SetLabel(metricLabels[i])
 			c.SetTooltipText("")
-			if overflow {
+			if isHealth {
+				c.SetTooltipText(healthTip)
+			} else if overflow {
 				sc.AddClass("grid-metric-overflow")
 				c.SetLabel(metricLabels[i] + " !")
 				c.SetTooltipText(m.t("settings.gridMode.metricOverflow"))
@@ -1599,6 +1675,8 @@ func buildWidgetTab(m *manager, getViewMode func() config.ViewMode, registerRefr
 	hboxWind.PackStart(mphBtn, false, false, 0)
 	hboxWind.PackStart(knotsBtn, false, false, 0)
 	vbox.PackStart(hboxWind, false, false, 0)
+	windRadios = []*gtk.RadioButton{kmhBtn, mphBtn, knotsBtn}
+	updateLiveMetricSensitivity()
 
 	getTempUnit := func() config.TemperatureUnit {
 		if fahBtn.GetActive() {
@@ -1633,7 +1711,7 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 		cities = config.DefaultCities()
 	}
 
-	hasLicense := m.cfg.HasLicense()
+	hasLicense := m.cfg.HasLicense() && !strings.EqualFold(m.cfg.APIKeyValue(), "free")
 
 	outer, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 8)
 	outer.SetMarginTop(8)
@@ -1934,14 +2012,21 @@ func buildLocationsTab(m *manager, dlg *gtk.Dialog, initialCities []config.CityC
 	}
 
 	unlockLocations := func() {
-		hasLicense = true
+		hasLicense = m.cfg.HasLicense() && !strings.EqualFold(m.cfg.APIKeyValue(), "free")
 		if bannerBox != nil {
-			bannerBox.Hide()
+			if hasLicense {
+				bannerBox.Hide()
+			} else {
+				bannerBox.Show()
+			}
 		}
-		nameEntry.SetSensitive(true)
-		regionEntry.SetSensitive(true)
-		searchBtn.SetSensitive(true)
-		locateBtn.SetSensitive(true)
+		if !hasLicense {
+			cities = config.DefaultCities()
+		}
+		nameEntry.SetSensitive(hasLicense)
+		regionEntry.SetSensitive(hasLicense)
+		searchBtn.SetSensitive(hasLicense)
+		locateBtn.SetSensitive(hasLicense)
 		refreshList()
 		updateAddBtnState()
 	}
@@ -2533,7 +2618,7 @@ func buildAboutTab(m *manager) (*gtk.Box, func() bool) {
 // The whole tab is Pro-only. It returns the tab, an apply func that writes the
 // tab's state onto a PollutionFields value, and an unlock func that enables the
 // controls live once a Pro key has been saved.
-func buildTickerTab(m *manager) (*gtk.Box, func(*config.PollutionFields) *config.PollutionFields, func()) {
+func buildTickerTab(m *manager, getViewMode func() config.ViewMode) (*gtk.Box, func(*config.PollutionFields) *config.PollutionFields, func()) {
 	vbox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 10)
 	vbox.SetMarginTop(12)
 	vbox.SetMarginStart(8)
@@ -2558,12 +2643,10 @@ func buildTickerTab(m *manager) (*gtk.Box, func(*config.PollutionFields) *config
 	}
 	isPro := m.cfg.IsPro()
 
-	var controls []gtk.IWidget
 	newCheck := func(key string, active bool) *gtk.CheckButton {
 		c, _ := gtk.CheckButtonNewWithLabel(m.t(key))
 		c.SetActive(active)
 		c.SetSensitive(isPro)
-		controls = append(controls, c)
 		return c
 	}
 	section := func(key string) {
@@ -2586,8 +2669,19 @@ func buildTickerTab(m *manager) (*gtk.Box, func(*config.PollutionFields) *config
 	chkEnable := newCheck("settings.ticker.enable", pf.ShowTicker)
 	vbox.PackStart(chkEnable, false, false, 0)
 
-	// Health profiles (multi-select, any or none).
-	section("settings.ticker.profilesTitle")
+	// Health profiles (multi-select; capped at 2 in Health & Air Quality view).
+	profSep, _ := gtk.SeparatorNew(gtk.ORIENTATION_HORIZONTAL)
+	vbox.PackStart(profSep, false, false, 4)
+	profHeaderRow, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 12)
+	profTitleLbl, _ := gtk.LabelNew("")
+	profTitleLbl.SetMarkup("<b>" + glib.MarkupEscapeText(m.t("settings.ticker.profilesTitle")) + "</b>")
+	profTitleLbl.SetHAlign(gtk.ALIGN_START)
+	healthProfCountLbl, _ := gtk.LabelNew("")
+	healthProfCountLbl.SetNoShowAll(true)
+	healthProfCountLbl.SetTooltipText("Health & Air Quality view displays up to 2 profiles. Deselect one to choose another.")
+	profHeaderRow.PackStart(profTitleLbl, false, false, 0)
+	profHeaderRow.PackStart(healthProfCountLbl, false, false, 0)
+	vbox.PackStart(profHeaderRow, false, false, 0)
 	selected := map[config.TickerProfile]bool{}
 	for _, p := range pf.SelectedProfiles() {
 		selected[p] = true
@@ -2659,14 +2753,64 @@ func buildTickerTab(m *manager) (*gtk.Box, func(*config.PollutionFields) *config
 	noteBox.PackStart(note, true, true, 0)
 	vbox.PackStart(noteBox, false, false, 8)
 
+	feedChecks := []*gtk.CheckButton{chkAlert, chkToday, chkPrecip, chkTomorrow, chkTips}
+	pollChecks := []*gtk.CheckButton{chkAQI, chkPM25, chkPM10, chkO3, chkNO2, chkSO2, chkCO, chkNO, chkNH3}
+	profileBaseLabels := make([]string, len(profileDefs))
+	for i, d := range profileDefs {
+		profileBaseLabels[i] = m.t(d.key)
+	}
+
 	unlock := func() {
-		if !m.cfg.IsPro() {
-			return
+		pro := m.cfg.IsPro()
+		isHealth := getViewMode != nil && getViewMode() == config.ViewModeHealth
+		healthTip := ""
+		if isHealth {
+			healthTip = "Not used in Health & Air Quality view."
 		}
-		for _, c := range controls {
-			c.ToWidget().SetSensitive(true)
+
+		chkEnable.SetSensitive(pro && !isHealth)
+		chkEnable.SetTooltipText(healthTip)
+		for _, c := range feedChecks {
+			c.SetSensitive(pro && !isHealth)
+			c.SetTooltipText(healthTip)
+		}
+		for _, c := range pollChecks {
+			c.SetSensitive(pro && !isHealth)
+			c.SetTooltipText(healthTip)
+		}
+
+		profCount := 0
+		for _, c := range profileChecks {
+			if c.GetActive() {
+				profCount++
+			}
+		}
+		healthProfCountLbl.SetText(fmt.Sprintf("%d / 2", profCount))
+		healthProfCountLbl.SetVisible(isHealth)
+
+		profSel := 0
+		for i, c := range profileChecks {
+			checked := c.GetActive()
+			if checked {
+				profSel++
+			}
+			overflow := isHealth && checked && profSel > 2
+			atLimit := isHealth && !checked && profCount >= 2
+			c.SetSensitive(pro && !atLimit)
+			c.SetLabel(profileBaseLabels[i])
+			c.SetTooltipText("")
+			if overflow {
+				c.SetLabel(profileBaseLabels[i] + " !")
+				c.SetTooltipText("Selected, but Health & Air Quality view displays up to 2 profiles.")
+			} else if atLimit {
+				c.SetTooltipText("Health & Air Quality view displays up to 2 profiles. Deselect one to choose another.")
+			}
 		}
 	}
+	for _, c := range profileChecks {
+		c.Connect("toggled", unlock)
+	}
+	unlock()
 
 	apply := func(out *config.PollutionFields) *config.PollutionFields {
 		res := *out

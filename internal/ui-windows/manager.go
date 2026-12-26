@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 	"unsafe"
@@ -128,9 +129,13 @@ func Run(appDataDir string, openSettings bool) error {
 		cfg = config.DefaultConfig()
 	}
 	// No API key (Pro or Free) and no database configured: start in demo mode
-	// with the three built-in cities, which are fetched without an API key.
-	if cfg.ApplyDemoMode() {
-		log.Println("uiwindows: no API key configured, loading demo cities")
+	// with the built-in demo cities, which are fetched without an API key.
+	if cfg.ApplyDemoMode() || strings.EqualFold(cfg.APIKeyValue(), "free") {
+		cfg.Cities = config.DefaultCities()
+		log.Println("uiwindows: demo mode active, loading demo cities")
+	}
+	if config.NormalizeViewMode(cfg.ViewMode) == config.ViewModeHealth && !cfg.AllowsHealthView() {
+		cfg.ViewMode = config.ViewModeEnhanced
 	}
 	m.cfg = cfg
 

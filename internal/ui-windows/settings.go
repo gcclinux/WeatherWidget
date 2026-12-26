@@ -446,6 +446,12 @@ func (m *Manager) saveSettings(cfg *config.Config) error {
 	if errs := config.Validate(cfg, lm.T); len(errs) != 0 {
 		return errs[0]
 	}
+	if strings.EqualFold(cfg.APIKeyValue(), "free") {
+		cfg.Cities = config.DefaultCities()
+	}
+	if config.NormalizeViewMode(cfg.ViewMode) == config.ViewModeHealth && !cfg.AllowsHealthView() {
+		cfg.ViewMode = config.ViewModeEnhanced
+	}
 	if !cfg.HasLicense() && !reflect.DeepEqual(cfg.Cities, config.DefaultCities()) {
 		return fmt.Errorf("%s", lm.T("error.settings.licenseRequired"))
 	}

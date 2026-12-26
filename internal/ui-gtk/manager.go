@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gotk3/gotk3/gdk"
@@ -142,6 +143,9 @@ func (m *manager) start(openSettings bool) error {
 	if err != nil {
 		cfg = config.DefaultConfig()
 	}
+	if strings.EqualFold(cfg.APIKeyValue(), "free") {
+		cfg.Cities = config.DefaultCities()
+	}
 	m.cfg = cfg
 	if cfg.CustomX != nil && cfg.CustomY != nil {
 		log.Printf("config loaded: customX=%d customY=%d", *cfg.CustomX, *cfg.CustomY)
@@ -154,6 +158,9 @@ func (m *manager) start(openSettings bool) error {
 	}
 	m.noBackground = cfg.NoBackground
 	m.viewMode = config.NormalizeViewMode(cfg.ViewMode)
+	if m.viewMode == config.ViewModeHealth && !cfg.AllowsHealthView() {
+		m.viewMode = config.ViewModeEnhanced
+	}
 	m.fontSizeCityTime = cfg.GetFontSizeCityTime()
 	m.fontSizeTempIcon = cfg.GetFontSizeTempIcon()
 	m.fontSizeConditions = cfg.GetFontSizeConditions()
@@ -278,14 +285,22 @@ func (m *manager) buildWindow() error {
 	m.panels = make([]panelView, 0, len(cities))
 	for _, city := range cities {
 		var p panelView
-		if simple {
+		switch m.viewMode {
+		case config.ViewModeSimple:
 			sp, err := newSimpleCityPanel(city.Name, city.Region, city.Timezone, m.lm)
 			if err != nil {
 				log.Printf("failed to create simple panel for %s: %v", city.Name, err)
 				continue
 			}
 			p = sp
-		} else {
+		case config.ViewModeHealth:
+			hp, err := newHealthCityPanel(city.Name, city.Region, city.Timezone, m.lm)
+			if err != nil {
+				log.Printf("failed to create health panel for %s: %v", city.Name, err)
+				continue
+			}
+			p = hp
+		default:
 			ep, err := newCityPanel(city.Name, city.Region, city.Timezone, m.lm)
 			if err != nil {
 				log.Printf("failed to create panel for %s: %v", city.Name, err)
@@ -636,6 +651,10 @@ func (m *manager) panelSize() (int, int) {
 		const simpleCardH = 560
 		return count*simpleCardWidth + (count-1)*3, simpleCardH
 	}
+	if m.viewMode == config.ViewModeHealth {
+		const healthCardH = 290
+		return healthCardWidth, count*healthCardH + (count-1)*3
+	}
 	// Enhanced view: cards stacked vertically. Each card is ~380px wide and
 	// ~250px tall; cards are separated by 3px.
 	const cardH = 250
@@ -741,8 +760,11 @@ func (m *manager) rebuildPanels(cities []config.CityConfig) {
 
 // onSettingsSave persists the new config and updates the UI.
 func (m *manager) onSettingsSave(newCfg *config.Config) error {
-	if !newCfg.HasLicense() {
+	if !newCfg.HasLicense() || strings.EqualFold(newCfg.APIKeyValue(), "free") {
 		newCfg.Cities = config.DefaultCities()
+	}
+	if config.NormalizeViewMode(newCfg.ViewMode) == config.ViewModeHealth && !newCfg.AllowsHealthView() {
+		newCfg.ViewMode = config.ViewModeEnhanced
 	}
 
 	oldCfg := m.cfg

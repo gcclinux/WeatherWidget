@@ -123,6 +123,7 @@ const translationTargets = {
   'label[for="font-conditions"]': 'settings.fontSize.conditions',
   '#sel-view-mode option[value="enhanced"]': 'settings.viewMode.enhanced',
   '#sel-view-mode option[value="simple"]': 'settings.viewMode.simple',
+  '#sel-view-mode option[value="health"]': 'settings.viewMode.health',
   '#btn-test-connection': 'settings.provider.checkConnection',
   '#tab-appearance .pane-title': 'settings.tab.appearance',
   '#tab-appearance .pane-desc': 'settings.fontSize.subtitle',
@@ -258,12 +259,67 @@ function selectTab(item) {
 }
 document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => selectTab(item)));
 
+const DEMO_CITIES = [
+  {name: 'London', region: 'GB', latitude: 51.5074, longitude: -0.1278, timezone: 'Europe/London'},
+  {name: 'New York', region: 'US', latitude: 40.7128, longitude: -74.006, timezone: 'America/New_York'}
+];
+const healthProfileIds = ['prof-everyday', 'prof-active', 'prof-family', 'prof-sensitive', 'prof-ventilation'];
+const tickerFeedIds = ['tf-feed-alert', 'tf-feed-today', 'tf-feed-precip', 'tf-feed-tomorrow', 'tf-feed-tips'];
+const tickerPollutantIds = ['tf-aqi', 'tf-pm25', 'tf-pm10', 'tf-o3', 'tf-no2', 'tf-so2', 'tf-co', 'tf-no', 'tf-nh3'];
+const basicDisplayIds = ['df-city', 'df-icon', 'df-temp', 'df-desc', 'df-time', 'df-date'];
+
+function isDemoModeUI() {
+  const prov = el('sel-provider')?.value;
+  const key = (el('input-api-key')?.value || '').trim().toLowerCase();
+  if (prov === 'demo' || key === 'free') return true;
+  if (!key && !currentConfig?.databaseConfig?.host) return true;
+  return false;
+}
+
+function isProUI() {
+  const prov = el('sel-provider')?.value;
+  const key = (el('input-api-key')?.value || '').trim();
+  if (prov === 'demo') return true;
+  return prov === 'easyweatherwidget' && key.length > 0;
+}
+
+function allowsHealthViewUI() {
+  const prov = el('sel-provider')?.value;
+  if (prov === 'demo') return true;
+  const key = (el('input-api-key')?.value || '').trim();
+  if (key.length > 0) return prov === 'easyweatherwidget';
+  return !currentConfig?.databaseConfig?.host;
+}
+
+function updateLocationsLockState() {
+  const locked = isDemoModeUI();
+  el('demo-banner').hidden = !locked;
+  ['new-city-name', 'new-city-region', 'new-city-tz', 'new-city-lat', 'new-city-lon',
+   'btn-locate-city', 'btn-search-city', 'btn-add-city'].forEach(id => {
+    const node = el(id);
+    if (node) node.disabled = locked;
+  });
+  if (currentConfig) renderCityList();
+}
+
 function updateDemoBanner() {
-  el('demo-banner').hidden = !!(currentConfig?.apiConfig?.apiKey || currentConfig?.databaseConfig?.host);
+  updateLocationsLockState();
+}
+
+function updateHealthViewAvailability() {
+  const sel = el('sel-view-mode');
+  const healthOpt = sel?.querySelector('option[value="health"]');
+  if (!healthOpt) return;
+  const allow = allowsHealthViewUI();
+  healthOpt.disabled = !allow;
+  healthOpt.title = allow ? '' : 'Health & Air Quality view requires WeatherWidget Pro (or Demo mode).';
+  if (!allow && sel.value === 'health') {
+    sel.value = 'enhanced';
+  }
 }
 
 function updatePollutionControls() {
-  const isPro = !!(currentConfig?.apiConfig?.provider === 'easyweatherwidget' && currentConfig.apiConfig.apiKey);
+  const isPro = isProUI();
   el('pollution-controls').disabled = !isPro;
   el('pollution-unlock').hidden = isPro;
   if (isPro) el('pollution-controls').removeAttribute('aria-describedby');
@@ -273,14 +329,77 @@ function updatePollutionControls() {
   el('ticker-unlock').hidden = isPro;
   if (isPro) el('ticker-controls').removeAttribute('aria-describedby');
   else el('ticker-controls').setAttribute('aria-describedby', 'ticker-locked-message');
+
+  updateHealthViewAvailability();
+  updateTickerHealthControls();
+}
+
+function updateTickerHealthControls() {
+  const isHealth = el('sel-view-mode')?.value === 'health';
+  const healthTip = isHealth ? 'Not used in Health & Air Quality view.' : '';
+
+  const enableEl = el('pf-ticker');
+  if (enableEl) {
+    enableEl.disabled = isHealth;
+    enableEl.parentElement.title = healthTip;
+  }
+  [...tickerFeedIds, ...tickerPollutantIds].forEach(id => {
+    const node = el(id);
+    if (!node) return;
+    node.disabled = isHealth;
+    node.parentElement.title = healthTip;
+  });
+
+  const checks = healthProfileIds.map(el).filter(Boolean);
+  const count = checks.filter(c => c.checked).length;
+  const badge = el('health-profile-count');
+  if (badge) {
+    badge.hidden = !isHealth;
+    badge.textContent = `${count} / 2`;
+    badge.title = 'Health & Air Quality view displays up to 2 profiles. Deselect one to choose another.';
+  }
+  let selected = 0;
+  checks.forEach(c => {
+    if (c.checked) selected++;
+    const overflow = isHealth && c.checked && selected > 2;
+    const atLimit = isHealth && !c.checked && count >= 2;
+    c.disabled = atLimit;
+    const label = c.parentElement;
+    label.classList.toggle('is-unavailable', atLimit);
+    label.classList.toggle('is-overflow', overflow);
+    label.title = overflow
+      ? 'Selected, but Health & Air Quality view displays up to 2 profiles.'
+      : atLimit
+        ? 'Health & Air Quality view displays up to 2 profiles. Deselect one to choose another.'
+        : '';
+  });
 }
 
 function updateWeatherMetricsControls() {
-  const isLive = (el('sel-grid-mode')?.value || 'live') === 'live';
-  const limited = isLive && el('sel-view-mode').value !== 'simple';
+  const isHealth = el('sel-view-mode')?.value === 'health';
+  const healthTip = isHealth ? 'Not used in Health & Air Quality view.' : '';
+  const gridModeEl = el('sel-grid-mode');
+  if (gridModeEl) {
+    gridModeEl.disabled = isHealth;
+    gridModeEl.title = healthTip;
+  }
+  const windEl = el('sel-wind-unit');
+  if (windEl) {
+    windEl.disabled = isHealth;
+    windEl.title = healthTip;
+  }
+  ['df-city', 'df-icon', 'df-temp', 'df-desc', 'df-time', 'df-date'].forEach(id => {
+    const node = el(id);
+    if (!node) return;
+    node.disabled = isHealth;
+    if (node.parentElement) node.parentElement.title = healthTip;
+  });
+
+  const isLive = (gridModeEl?.value || 'live') === 'live';
+  const limited = !isHealth && isLive && el('sel-view-mode').value !== 'simple';
   const controls = el('weather-metrics-controls');
   if (controls) {
-    controls.disabled = !isLive;
+    controls.disabled = isHealth || !isLive;
   }
   const checks = gridMetricIds.map(el);
   const count = checks.filter(check => check.checked).length;
@@ -294,13 +413,14 @@ function updateWeatherMetricsControls() {
     if (check.checked) selected++;
     const overflow = limited && check.checked && selected > gridMetricLimit;
     const unavailable = limited && !check.checked && count >= gridMetricLimit;
-    check.disabled = unavailable;
+    check.disabled = isHealth || unavailable;
     const label = check.parentElement;
-    label.classList.toggle('is-unavailable', unavailable);
+    label.classList.toggle('is-unavailable', !isHealth && unavailable);
     label.classList.toggle('is-overflow', overflow);
-    label.title = overflow ? t('settings.gridMode.metricOverflow') : unavailable ? t('settings.gridMode.metricLimit') : '';
+    label.title = isHealth ? healthTip : (overflow ? t('settings.gridMode.metricOverflow') : unavailable ? t('settings.gridMode.metricLimit') : '');
     check.setAttribute('aria-description', label.title);
   });
+  if (typeof updateTickerHealthControls === 'function') updateTickerHealthControls();
 }
 el('sel-grid-mode').addEventListener('change', updateWeatherMetricsControls);
 el('sel-view-mode').addEventListener('change', updateWeatherMetricsControls);
@@ -309,6 +429,28 @@ gridMetricIds.forEach(id => {
   check.parentElement.classList.add('grid-metric');
   check.addEventListener('change', updateWeatherMetricsControls);
 });
+healthProfileIds.forEach(id => {
+  const check = el(id);
+  if (check) check.addEventListener('change', updateTickerHealthControls);
+});
+
+function applyDemoModeResetUI() {
+  el('input-api-key').value = 'free';
+  el('input-api-key').disabled = true;
+  el('sel-refresh-interval').value = 120;
+  if (currentConfig) {
+    currentConfig.cities = structuredClone(DEMO_CITIES);
+    delete currentConfig.databaseConfig;
+  }
+  el('sel-view-mode').value = 'health';
+  el('sel-corner').value = 'top-left';
+  customPos = null;
+  ['pf-aqi', 'pf-co', 'pf-no', 'pf-no2', 'pf-o3', 'pf-pm25', 'pf-pm10'].forEach(id => { if (el(id)) el(id).checked = true; });
+  ['pf-so2', 'pf-nh3'].forEach(id => { if (el(id)) el(id).checked = false; });
+  if (el('pf-ticker')) el('pf-ticker').checked = true;
+  healthProfileIds.forEach(id => { if (el(id)) el(id).checked = (id === 'prof-everyday' || id === 'prof-sensitive'); });
+  renderCityList();
+}
 
 el('demo-banner-pro').addEventListener('click', () => {
   selectTab(document.querySelector('[data-tab="tab-api"]'));
@@ -374,8 +516,15 @@ function populateUI(cfg) {
     const legacyKey = legacyMap[cfg.pollutionFields.tickerProfile] || 'prof-everyday';
     if (el(legacyKey)) el(legacyKey).checked = true;
   }
-  el('sel-provider').value = cfg.apiConfig?.provider || 'easyweatherwidget';
-  el('input-api-key').value = cfg.apiConfig?.apiKey || '';
+  const savedProvider = cfg.apiConfig?.provider || 'easyweatherwidget';
+  const savedKey = (cfg.apiConfig?.apiKey || '').trim();
+  const isSavedDemo = savedProvider !== 'openweathermap' && savedKey.toLowerCase() === 'free';
+  el('sel-provider').value = isSavedDemo ? 'demo' : savedProvider;
+  el('input-api-key').value = savedKey;
+  el('input-api-key').disabled = isSavedDemo;
+  if (isSavedDemo) {
+    currentConfig.cities = structuredClone(DEMO_CITIES);
+  }
   el('sel-refresh-interval').value = cfg.refreshInterval;
   clearTestResult();
   updateActivationCard();
@@ -407,6 +556,7 @@ function renderCityList() {
     text.append(name, subtitle);
     const actions = document.createElement('div');
     actions.className = 'city-item-actions';
+    const locked = isDemoModeUI();
     const lastIndex = currentConfig.cities.length - 1;
     [['settings.locations.moveUp', '\u25B2', -1, index > 0], ['settings.locations.moveDown', '\u25BC', 1, index < lastIndex]].forEach(([key, glyph, delta, enabled]) => {
       if (!enabled) return;
@@ -414,9 +564,11 @@ function renderCityList() {
       move.type = 'button';
       move.className = 'btn-move-city';
       move.textContent = glyph;
+      move.disabled = locked;
       move.title = t(key);
       move.setAttribute('aria-label', t(key) + ': ' + city.name);
       move.addEventListener('click', () => {
+        if (isDemoModeUI()) return;
         moveCity(currentConfig.cities, index, delta);
         renderCityList();
       });
@@ -425,7 +577,9 @@ function renderCityList() {
     const button = document.createElement('button');
     button.className = 'btn-remove-city';
     button.textContent = t('settings.locations.removeBtn');
+    button.disabled = locked;
     button.addEventListener('click', () => {
+      if (isDemoModeUI()) return;
       currentConfig.cities.splice(index, 1);
       renderCityList();
     });
@@ -555,11 +709,21 @@ el('btn-toggle-api-key').addEventListener('click', () => {
 el('input-api-key').addEventListener('input', () => {
   clearTestResult();
   updateActivationCard();
+  updateDemoBanner();
+  updatePollutionControls();
 });
 el('input-api-key').addEventListener('change', clearTestResult);
 el('sel-provider').addEventListener('change', () => {
   clearTestResult();
+  if (el('sel-provider').value === 'demo') {
+    applyDemoModeResetUI();
+  } else {
+    el('input-api-key').disabled = false;
+  }
   updateActivationCard();
+  updateDemoBanner();
+  updatePollutionControls();
+  updateWeatherMetricsControls();
 });
 
 el('link-get-pro-api').addEventListener('click', async e => {
@@ -701,7 +865,16 @@ function collectConfigFromUI() {
   cfg.refreshInterval = Number(el('sel-refresh-interval').value);
   cfg.dataSource = 'remote_api';
   delete cfg.databaseConfig;
-  cfg.apiConfig = {...cfg.apiConfig, provider: el('sel-provider').value, apiKey: el('input-api-key').value.trim()};
+  const provVal = el('sel-provider').value;
+  if (provVal === 'demo') {
+    cfg.apiConfig = {...cfg.apiConfig, provider: 'easyweatherwidget', apiKey: 'free'};
+    cfg.cities = structuredClone(DEMO_CITIES);
+  } else {
+    cfg.apiConfig = {...cfg.apiConfig, provider: provVal, apiKey: el('input-api-key').value.trim()};
+  }
+  if (cfg.viewMode === 'health' && !allowsHealthViewUI()) {
+    cfg.viewMode = 'enhanced';
+  }
   cfg.displayFields = {...cfg.displayFields, gridMode: el('sel-grid-mode').value};
   Object.entries(displayFields).forEach(([id, key]) => { cfg.displayFields[key] = el(id).checked; });
   const anyProfile = el('prof-everyday').checked || el('prof-active').checked || el('prof-family').checked || el('prof-sensitive').checked || el('prof-ventilation').checked;

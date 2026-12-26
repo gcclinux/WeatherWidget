@@ -209,10 +209,17 @@ func (wd *WidgetDrawer) Render(
 	}
 
 	viewMode := config.NormalizeViewMode(cfg.ViewMode)
-	if viewMode == config.ViewModeSimple {
-		return wd.renderSimpleView(cities, results, cfg, lm, now)
+	if viewMode == config.ViewModeHealth && !cfg.AllowsHealthView() {
+		viewMode = config.ViewModeEnhanced
 	}
-	return wd.renderEnhancedView(cities, results, cfg, lm, now)
+	switch viewMode {
+	case config.ViewModeSimple:
+		return wd.renderSimpleView(cities, results, cfg, lm, now)
+	case config.ViewModeHealth:
+		return wd.renderHealthView(cities, results, cfg, lm, now)
+	default:
+		return wd.renderEnhancedView(cities, results, cfg, lm, now)
+	}
 }
 
 // ── Low-Level Pure-Go Anti-Aliased Graphics Utilities ─────────────────────────
