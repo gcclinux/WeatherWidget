@@ -130,16 +130,19 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	if err != nil {
 		return nil, err
 	}
-	root.SetName("city-card")
+	root.SetName("health-panel")
+	// The shared .city-panel class supplies the card padding (8px 14px) and the
+	// 2px margin that manager.paintCards expects, so content never touches the
+	// painted card edge.
+	if rsc, err := root.GetStyleContext(); err == nil {
+		rsc.AddClass("city-panel")
+	}
 	root.SetSizeRequest(healthCardWidth, -1)
-	root.SetMarginTop(12)
-	root.SetMarginBottom(12)
-	root.SetMarginStart(14)
-	root.SetMarginEnd(14)
 	p.root = root
 
 	// ── Compact Weather Header ────────────────────────────────────────────────
 	header, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 8)
+	header.SetMarginBottom(2)
 	leftHdr, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 8)
 
 	p.cityLbl, _ = gtk.LabelNew("")
@@ -158,7 +161,7 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 
 	rightHdr, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 6)
 	p.icon, _ = gtk.ImageNew()
-	p.icon.SetSizeRequest(26, 26)
+	p.icon.SetSizeRequest(30, 30)
 	p.tempLbl, _ = gtk.LabelNew("")
 	p.tempLbl.SetMarkup("<span weight='bold' font_size='15500' foreground='#ffffff'>--°C</span>")
 
@@ -167,7 +170,16 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	p.aqiLbl, _ = gtk.LabelNew("")
 	p.aqiLbl.SetMarkup("<span weight='bold' font_size='9500' foreground='#ffffff'> AQI -- </span>")
 
-	rightHdr.PackStart(p.icon, false, false, 0)
+	// Windowless EventBox with the transparent .icon-bg class, same as the
+	// enhanced view, so the icon's transparent pixels show the card tint.
+	iconBg, _ := gtk.EventBoxNew()
+	iconBg.SetVisibleWindow(false)
+	iconBg.SetVAlign(gtk.ALIGN_CENTER)
+	if isc, err := iconBg.GetStyleContext(); err == nil {
+		isc.AddClass("icon-bg")
+	}
+	iconBg.Add(p.icon)
+	rightHdr.PackStart(iconBg, false, false, 0)
 	rightHdr.PackStart(p.tempLbl, false, false, 0)
 	rightHdr.PackStart(p.uvLbl, false, false, 0)
 	rightHdr.PackStart(p.aqiLbl, false, false, 0)
@@ -184,7 +196,7 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	bodyRow.SetHomogeneous(false)
 
 	p.bodyArea, _ = gtk.DrawingAreaNew()
-	p.bodyArea.SetSizeRequest(226, 194)
+	p.bodyArea.SetSizeRequest(218, 194)
 	p.bodyArea.SetVExpand(true)
 	p.bodyArea.Connect("draw", func(da *gtk.DrawingArea, cr *cairo.Context) {
 		p.drawBodyImpact(da, cr)
@@ -217,7 +229,8 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 
 	// ── Full-Width Physiological Summary Footer Bar ───────────────────────────
 	p.summaryBar, _ = gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 7)
-	p.summaryBar.SetSizeRequest(healthCardWidth-28, 24)
+	p.summaryBar.SetHExpand(true)
+	p.summaryBar.SetSizeRequest(-1, 24)
 	p.summaryBar.SetMarginTop(2)
 
 	p.summaryDotArea, _ = gtk.DrawingAreaNew()
@@ -258,10 +271,11 @@ func (p *healthCityPanel) applyBadgeCSS(lbl *gtk.Label, level int) {
 	_ = css.LoadFromData(fmt.Sprintf(`
 		label {
 			background-color: alpha(%s, 0.30);
+			border: 1px solid alpha(%s, 0.60);
 			border-radius: 6px;
-			padding: 2px 6px;
+			padding: 2px 7px;
 		}
-	`, hex))
+	`, hex, hex))
 	if sc, err := lbl.GetStyleContext(); err == nil {
 		sc.AddProvider(css, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 	}
@@ -487,8 +501,8 @@ func (p *healthCityPanel) drawBodyImpact(da *gtk.DrawingArea, cr *cairo.Context)
 		pollStr := "Clean"
 		if len(z.Pollutants) > 0 {
 			pollStr = strings.Join(z.Pollutants, " · ")
-			if len(pollStr) > 19 {
-				pollStr = pollStr[:18] + "…"
+			if r := []rune(pollStr); len(r) > 19 {
+				pollStr = string(r[:18]) + "…"
 			}
 		}
 		zr, zg, zb := healthSeverityRGB(z.Level)
@@ -712,9 +726,19 @@ func (p *healthCityPanel) loadIcon(iconCode string) {
 	if err != nil || pb == nil {
 		return
 	}
-	if scaled, err := pb.ScaleSimple(26, 26, gdk.INTERP_BILINEAR); err == nil && scaled != nil {
-		p.icon.SetFromPixbuf(scaled)
+	scaled, err := pb.ScaleSimple(26, 26, gdk.INTERP_BILINEAR)
+	if err != nil || scaled == nil {
+		return
 	}
+	// Same approach as the enhanced view: flatten the icon over the card tint
+	// at the card's alpha so its background matches the overall transparency.
+	size := 26
+	if p.tintAlpha > 0 {
+		scaled = compositeOverTint(scaled, p.tintAlpha)
+		size += tintPadding * 2
+	}
+	p.icon.SetFromPixbuf(scaled)
+	p.icon.SetSizeRequest(size, size)
 }
 
 // ── panelView interface implementation ────────────────────────────────────────
@@ -727,7 +751,12 @@ func (p *healthCityPanel) setIconSize(_ int) {}
 
 func (p *healthCityPanel) setNoBackground(_ bool) {}
 
-func (p *healthCityPanel) setTintAlpha(alpha float64) { p.tintAlpha = alpha }
+func (p *healthCityPanel) setTintAlpha(alpha float64) {
+	p.tintAlpha = alpha
+	if p.lastIconCode != "" {
+		p.loadIcon(p.lastIconCode)
+	}
+}
 
 func (p *healthCityPanel) applyDisplayFields(_ *config.DisplayFields) {}
 

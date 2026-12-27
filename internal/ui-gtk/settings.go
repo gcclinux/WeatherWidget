@@ -1533,6 +1533,35 @@ func buildWidgetTab(m *manager, getViewMode func() config.ViewMode, registerRefr
 
 	vbox.PackStart(gridPollution, false, false, 0)
 
+	// The enhanced card is a single row of pollutant columns and gets too wide
+	// beyond maxEnhancedPollutants. The Health & Air Quality view has no such
+	// limit, so when the user switches Health -> Enhanced with more selected,
+	// keep the first maxEnhancedPollutants (canonical order) and untick the rest.
+	pollutionChecks := []*gtk.CheckButton{chkAQI, chkCO, chkNO, chkNO2, chkO3, chkSO2, chkNH3, chkPM25, chkPM10}
+	lastViewMode := getViewMode()
+	trimPollutionsForEnhanced := func() {
+		mode := getViewMode()
+		prev := lastViewMode
+		lastViewMode = mode
+		if prev != config.ViewModeHealth || mode != config.ViewModeEnhanced {
+			return
+		}
+		kept := 0
+		for _, c := range pollutionChecks {
+			if !c.GetActive() {
+				continue
+			}
+			kept++
+			if kept > maxEnhancedPollutants {
+				c.SetActive(false)
+			}
+		}
+	}
+	registerRefresh(func() {
+		trimPollutionsForEnhanced()
+		updateLiveMetricSensitivity()
+	})
+
 	pollutionProBox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 4)
 	pollutionProBoxSc, _ := pollutionProBox.GetStyleContext()
 	pollutionProNoteCSS, _ := gtk.CssProviderNew()

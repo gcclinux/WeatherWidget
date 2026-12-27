@@ -11,6 +11,9 @@ import (
 // maxMetricTiles is the number of tiles in the metrics grid (3 columns x 2 rows).
 const maxMetricTiles = 6
 
+// maxEnhancedPollutants caps the pollutant columns in the enhanced view.
+const maxEnhancedPollutants = 5
+
 // visibleMetrics returns the metric tiles to show in the card's grid, in order,
 // capped at maxMetricTiles. It mirrors the Windows UI: the Grid Content mode
 // ("live", "today", "tomorrow") selects between real-time conditions (filtered
