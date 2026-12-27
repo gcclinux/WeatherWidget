@@ -251,14 +251,14 @@ func (wd *WidgetDrawer) drawHealthCard(
 	ry := bodyTop
 
 	hdrSmallFace := wd.getFace(true, 9)
-	drawText(dst, "AIR QUALITY & POLLUTANTS", rightX, ry+10, hdrSmallFace, color.RGBA{185, 185, 185, 255})
+	drawText(dst, weather.HealthText(lm, "section.pollutants", "AIR QUALITY & POLLUTANTS"), rightX, ry+10, hdrSmallFace, color.RGBA{185, 185, 185, 255})
 	ry += 15
 
 	nPolls := min(len(plan.Pollutants), 6)
 	const pillW = 155
 	const pillH = 34
 	if nPolls == 0 {
-		drawText(dst, "No active pollutant readings yet", rightX, ry+18, wd.getFace(false, 10), color.RGBA{190, 190, 190, 255})
+		drawText(dst, weather.HealthText(lm, "noPollutants", "No active pollutant readings yet"), rightX, ry+18, wd.getFace(false, 10), color.RGBA{190, 190, 190, 255})
 		ry += 38
 	} else {
 		for i := 0; i < nPolls; i += 2 {
@@ -271,7 +271,7 @@ func (wd *WidgetDrawer) drawHealthCard(
 	}
 
 	ry += 4
-	drawText(dst, "HEALTH PROFILES", rightX, ry+10, hdrSmallFace, color.RGBA{185, 185, 185, 255})
+	drawText(dst, weather.HealthText(lm, "section.profiles", "HEALTH PROFILES"), rightX, ry+10, hdrSmallFace, color.RGBA{185, 185, 185, 255})
 	ry += 15
 
 	nProfs := min(len(plan.Profiles), 2)
@@ -300,7 +300,7 @@ func (wd *WidgetDrawer) drawHealthCard(
 
 	note := weather.StripEmoji(plan.SummaryNote)
 	if note == "" {
-		note = "Waiting for live air quality telemetry..."
+		note = weather.HealthText(lm, "summary.waiting", "Waiting for live air quality telemetry…")
 	}
 	sumFace := wd.getFace(false, 10)
 	note = truncateText(note, sumFace, innerW-32)

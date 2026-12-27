@@ -3,6 +3,7 @@ package weather
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"weatherwidget/internal/config"
 	"weatherwidget/internal/i18n"
@@ -74,6 +75,54 @@ type pollutantBodyInfo struct {
 	targets      string
 	effectLow    string // level 1-2
 	effectRaised string // level 3-5
+}
+
+// HealthText returns the localized Health & Air Quality UI string for key
+// (looked up as "health."+key), or fallback when no locale manager or
+// translation is available.
+func HealthText(lm *i18n.LocaleManager, key, fallback string) string {
+	return tr(lm, "health."+key, fallback)
+}
+
+// organKeys maps the English organ words used in pollutantBodyInfo.targets to
+// their locale key suffixes.
+var organKeys = map[string]string{
+	"Lungs": "organ.lungs", "Heart": "organ.heart", "Eyes": "organ.eyes",
+	"Airways": "organ.airways", "Throat": "organ.throat", "Bronchi": "organ.bronchi",
+	"Blood": "organ.blood", "Brain": "organ.brain", "Nose": "organ.nose",
+	"Overall Air": "organ.overallAir",
+}
+
+// localizeTargets translates a "Lungs · Heart" target tag word by word.
+func localizeTargets(targets string, lm *i18n.LocaleManager) string {
+	parts := strings.Split(targets, " · ")
+	for i, part := range parts {
+		if k, ok := organKeys[part]; ok {
+			parts[i] = HealthText(lm, k, part)
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// raisedEffect returns the localized "raised level" effect text for a pollutant.
+func raisedEffect(m PollutionMetric, lm *i18n.LocaleManager) string {
+	info := pollutantBodyMap[m]
+	if k, ok := effectKeys[m]; ok {
+		return HealthText(lm, "effect.raised."+k, info.effectRaised)
+	}
+	return info.effectRaised
+}
+
+var effectKeys = map[PollutionMetric]string{
+	MetricPM25: "pm25",
+	MetricPM10: "pm10",
+	MetricNO2:  "no2",
+	MetricO3:   "o3",
+	MetricSO2:  "so2",
+	MetricCO:   "co",
+	MetricNH3:  "nh3",
+	MetricNO:   "no",
+	MetricAQI:  "aqi",
 }
 
 var pollutantBodyMap = map[PollutionMetric]pollutantBodyInfo{
@@ -341,7 +390,7 @@ func PlanHealthBody(fields *config.PollutionFields, w *WeatherData, lm ...*i18n.
 			Name:      r.name,
 			ValueText: r.valueText,
 			Level:     r.level,
-			Targets:   info.targets,
+			Targets:   localizeTargets(info.targets, localeMgr),
 		})
 	}
 
@@ -381,10 +430,10 @@ func PlanHealthBody(fields *config.PollutionFields, w *WeatherData, lm ...*i18n.
 		id   BodyZoneID
 		name string
 	}{
-		{ZoneBrain, "Brain & O₂"},
-		{ZoneUpperAirways, "Eyes & Airways"},
-		{ZoneLungs, "Lungs & Bronchi"},
-		{ZoneHeart, "Heart & Blood"},
+		{ZoneBrain, HealthText(localeMgr, "zone.brain", "Brain & O₂")},
+		{ZoneUpperAirways, HealthText(localeMgr, "zone.upper", "Eyes & Airways")},
+		{ZoneLungs, HealthText(localeMgr, "zone.lungs", "Lungs & Bronchi")},
+		{ZoneHeart, HealthText(localeMgr, "zone.heart", "Heart & Blood")},
 	}
 	accums := make(map[BodyZoneID]*zoneAccum, len(zoneDefs))
 	for _, zd := range zoneDefs {
@@ -441,12 +490,11 @@ func PlanHealthBody(fields *config.PollutionFields, w *WeatherData, lm ...*i18n.
 
 	// Summary note below the human body illustration.
 	if dominant.level >= 3 {
-		info := pollutantBodyMap[dominant.metric]
-		plan.SummaryNote = fmt.Sprintf("%s: %s", dominant.symbol, info.effectRaised)
+		plan.SummaryNote = fmt.Sprintf("%s: %s", dominant.symbol, raisedEffect(dominant.metric, localeMgr))
 	} else if overallLevel >= 1 {
-		plan.SummaryNote = "Clean air — minimal physiological stress across all body systems"
+		plan.SummaryNote = HealthText(localeMgr, "summary.clean", "Clean air — minimal physiological stress across all body systems")
 	} else {
-		plan.SummaryNote = "Waiting for live air quality telemetry…"
+		plan.SummaryNote = HealthText(localeMgr, "summary.waiting", "Waiting for live air quality telemetry…")
 	}
 
 	// Health Profiles assessment.
@@ -461,17 +509,17 @@ func PlanHealthBody(fields *config.PollutionFields, w *WeatherData, lm ...*i18n.
 	for _, prof := range profiles {
 		label, _, alertThreshold := tickerProfileDetails(prof, localeMgr)
 		isAlert := overallLevel >= alertThreshold && overallLevel > 0
-		statusTag := "Safe"
+		statusTag := HealthText(localeMgr, "status.safe", "Safe")
 		if isAlert {
 			if overallLevel >= 4 {
-				statusTag = "Alert"
+				statusTag = HealthText(localeMgr, "status.alert", "Alert")
 			} else {
-				statusTag = "Caution"
+				statusTag = HealthText(localeMgr, "status.caution", "Caution")
 			}
 		} else if overallLevel == 2 {
-			statusTag = "Fair"
+			statusTag = HealthText(localeMgr, "status.fair", "Fair")
 		} else if overallLevel == 3 {
-			statusTag = "Moderate"
+			statusTag = HealthText(localeMgr, "status.moderate", "Moderate")
 		}
 		guidance := tickerGuidance(prof, evalLevel, localeMgr)
 		plan.Profiles = append(plan.Profiles, HealthProfileItem{

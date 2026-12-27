@@ -208,7 +208,8 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	rightCol.SetVExpand(true)
 
 	pollHdr, _ := gtk.LabelNew("")
-	pollHdr.SetMarkup("<span weight='bold' font_size='8200' foreground='#b8b8b8'>AIR QUALITY &amp; POLLUTANTS</span>")
+	pollHdr.SetMarkup("<span weight='bold' font_size='8200' foreground='#b8b8b8'>" +
+		glib.MarkupEscapeText(weather.HealthText(lm, "section.pollutants", "AIR QUALITY & POLLUTANTS")) + "</span>")
 	pollHdr.SetHAlign(gtk.ALIGN_START)
 	rightCol.PackStart(pollHdr, false, false, 0)
 
@@ -216,7 +217,8 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	rightCol.PackStart(p.pollutantsBox, false, false, 0)
 
 	profHdr, _ := gtk.LabelNew("")
-	profHdr.SetMarkup("<span weight='bold' font_size='8200' foreground='#b8b8b8'>HEALTH PROFILES</span>")
+	profHdr.SetMarkup("<span weight='bold' font_size='8200' foreground='#b8b8b8'>" +
+		glib.MarkupEscapeText(weather.HealthText(lm, "section.profiles", "HEALTH PROFILES")) + "</span>")
 	profHdr.SetHAlign(gtk.ALIGN_START)
 	rightCol.PackStart(profHdr, false, false, 0)
 
@@ -244,7 +246,8 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	p.summaryLbl, _ = gtk.LabelNew("")
 	p.summaryLbl.SetHAlign(gtk.ALIGN_START)
 	p.summaryLbl.SetEllipsize(pango.ELLIPSIZE_END)
-	p.summaryLbl.SetMarkup("<span font_size='9200' foreground='#ededed'>Waiting for live air quality telemetry…</span>")
+	p.summaryLbl.SetMarkup("<span font_size='9200' foreground='#ededed'>" +
+		glib.MarkupEscapeText(weather.HealthText(lm, "summary.waiting", "Waiting for live air quality telemetry…")) + "</span>")
 
 	p.summaryBar.PackStart(p.summaryDotArea, false, false, 4)
 	p.summaryBar.PackStart(p.summaryLbl, true, true, 0)
@@ -498,7 +501,7 @@ func (p *healthCityPanel) drawBodyImpact(da *gtk.DrawingArea, cr *cairo.Context)
 		if name == "" {
 			name = c.fallbackName
 		}
-		pollStr := "Clean"
+		pollStr := weather.HealthText(p.lm, "clean", "Clean")
 		if len(z.Pollutants) > 0 {
 			pollStr = strings.Join(z.Pollutants, " · ")
 			if r := []rune(pollStr); len(r) > 19 {
@@ -518,17 +521,11 @@ func (p *healthCityPanel) drawBodyImpact(da *gtk.DrawingArea, cr *cairo.Context)
 		cr.Arc(labelX+1.0, c.ry, 3.0, 0, 2*math.Pi)
 		cr.Fill()
 
-		cr.SelectFontFace("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-		cr.SetFontSize(9.5)
+		maxTextW := W - (labelX + 8.0) - 6.0
 		cr.SetSourceRGBA(1, 1, 1, 0.98)
-		cr.MoveTo(labelX+8.0, c.ry+3.0)
-		cr.ShowText(name)
-
-		cr.SelectFontFace("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-		cr.SetFontSize(8.2)
+		drawPangoText(cr, name, "Sans Bold", 9.5, labelX+8.0, c.ry+3.0-9.5*0.93, maxTextW)
 		cr.SetSourceRGBA(zr, zg, zb, 0.95)
-		cr.MoveTo(labelX+8.0, c.ry+14.0)
-		cr.ShowText(pollStr)
+		drawPangoText(cr, pollStr, "Sans", 8.2, labelX+8.0, c.ry+14.0-8.2*0.93, maxTextW)
 	}
 
 	cr.Restore()
@@ -547,7 +544,8 @@ func (p *healthCityPanel) rebuildPollutantsAndProfiles() {
 	}
 	if maxPolls == 0 {
 		empty, _ := gtk.LabelNew("")
-		empty.SetMarkup("<span font_size='8800' foreground='#bbbbbb'>No active pollutant readings yet</span>")
+		empty.SetMarkup("<span font_size='8800' foreground='#bbbbbb'>" +
+			glib.MarkupEscapeText(weather.HealthText(p.lm, "noPollutants", "No active pollutant readings yet")) + "</span>")
 		empty.SetHAlign(gtk.ALIGN_START)
 		p.pollutantsBox.PackStart(empty, false, false, 0)
 	} else {
@@ -852,7 +850,7 @@ func (p *healthCityPanel) refreshHealth() {
 
 	note := p.plan.SummaryNote
 	if note == "" {
-		note = "Waiting for live air quality telemetry…"
+		note = weather.HealthText(p.lm, "summary.waiting", "Waiting for live air quality telemetry…")
 	}
 	p.summaryLbl.SetMarkup(fmt.Sprintf("<span font_size='9200' foreground='#ededed'>%s</span>", glib.MarkupEscapeText(note)))
 	p.applySummaryBarCSS(p.plan.OverallLevel)
@@ -871,4 +869,30 @@ func (p *healthCityPanel) showError(isStale bool) {
 	}
 	p.errorLbl.SetMarkup(fmt.Sprintf("<span font_size='9500' foreground='#ff8888'>%s</span>", glib.MarkupEscapeText(msg)))
 	p.errorLbl.Show()
+}
+
+// drawPangoText draws text at (x, y) (top-left) in the current source colour
+// using Pango, so glyphs missing from the primary font (CJK, Tamil, ...) fall
+// back to a font that has them. cairo's toy ShowText API has no fallback and
+// renders those characters as empty boxes. sizePx is an absolute pixel size.
+// Text wider than maxW is shortened with a trailing ellipsis.
+func drawPangoText(cr *cairo.Context, text, family string, sizePx, x, y, maxW float64) {
+	layout := pango.CairoCreateLayout(cr)
+	desc := pango.FontDescriptionFromString(family)
+	desc.SetAbsoluteSize(sizePx * float64(pango.SCALE))
+	layout.SetFontDescription(desc)
+	layout.SetText(text, -1)
+	if maxW > 0 {
+		runes := []rune(text)
+		for len(runes) > 1 {
+			pw, _ := layout.GetSize()
+			if float64(pw)/float64(pango.SCALE) <= maxW {
+				break
+			}
+			runes = runes[:len(runes)-1]
+			layout.SetText(strings.TrimRight(string(runes), " ·")+"…", -1)
+		}
+	}
+	cr.MoveTo(x, y)
+	pango.CairoShowLayout(cr, layout)
 }
