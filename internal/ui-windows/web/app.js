@@ -266,6 +266,7 @@ const DEMO_CITIES = [
 const healthProfileIds = ['prof-everyday', 'prof-active', 'prof-family', 'prof-sensitive', 'prof-ventilation'];
 const tickerFeedIds = ['tf-feed-alert', 'tf-feed-today', 'tf-feed-precip', 'tf-feed-tomorrow', 'tf-feed-tips'];
 const tickerPollutantIds = ['tf-aqi', 'tf-pm25', 'tf-pm10', 'tf-o3', 'tf-no2', 'tf-so2', 'tf-co', 'tf-no', 'tf-nh3'];
+const pollutionGridMetricIds = ['pf-pm25', 'pf-pm10', 'pf-o3', 'pf-no2', 'pf-so2', 'pf-co', 'pf-no', 'pf-nh3'];
 const basicDisplayIds = ['df-city', 'df-icon', 'df-temp', 'df-desc', 'df-time', 'df-date'];
 
 function isDemoModeUI() {
@@ -331,7 +332,36 @@ function updatePollutionControls() {
   else el('ticker-controls').setAttribute('aria-describedby', 'ticker-locked-message');
 
   updateHealthViewAvailability();
+  updatePollutionMetricControls();
   updateTickerHealthControls();
+}
+
+function updatePollutionMetricControls() {
+  const isHealth = el('sel-view-mode')?.value === 'health';
+  const checks = pollutionGridMetricIds.map(el).filter(Boolean);
+  const count = checks.filter(c => c.checked).length;
+  const badge = el('pollution-metric-count');
+  if (badge) {
+    badge.hidden = !isHealth;
+    badge.textContent = `${count} / ${gridMetricLimit}`;
+    badge.title = 'The Health & Air Quality grid displays up to six selected pollutants. Deselect one to choose another.';
+  }
+  let selected = 0;
+  checks.forEach(c => {
+    if (c.checked) selected++;
+    const overflow = isHealth && c.checked && selected > gridMetricLimit;
+    const unavailable = isHealth && !c.checked && count >= gridMetricLimit;
+    c.disabled = unavailable;
+    const label = c.parentElement;
+    label.classList.toggle('is-unavailable', unavailable);
+    label.classList.toggle('is-overflow', overflow);
+    label.title = overflow
+      ? 'Selected, but not displayed in the Health & Air Quality 6-tile grid.'
+      : unavailable
+        ? 'The Health & Air Quality grid displays up to six selected pollutants. Deselect one to choose another.'
+        : '';
+    c.setAttribute('aria-description', label.title);
+  });
 }
 
 function updateTickerHealthControls() {
@@ -420,6 +450,7 @@ function updateWeatherMetricsControls() {
     label.title = isHealth ? healthTip : (overflow ? t('settings.gridMode.metricOverflow') : unavailable ? t('settings.gridMode.metricLimit') : '');
     check.setAttribute('aria-description', label.title);
   });
+  if (typeof updatePollutionMetricControls === 'function') updatePollutionMetricControls();
   if (typeof updateTickerHealthControls === 'function') updateTickerHealthControls();
 }
 el('sel-grid-mode').addEventListener('change', updateWeatherMetricsControls);
@@ -428,6 +459,13 @@ gridMetricIds.forEach(id => {
   const check = el(id);
   check.parentElement.classList.add('grid-metric');
   check.addEventListener('change', updateWeatherMetricsControls);
+});
+pollutionGridMetricIds.forEach(id => {
+  const check = el(id);
+  if (check) {
+    check.parentElement.classList.add('grid-metric');
+    check.addEventListener('change', updatePollutionMetricControls);
+  }
 });
 healthProfileIds.forEach(id => {
   const check = el(id);

@@ -1403,6 +1403,7 @@ func buildWidgetTab(m *manager, getViewMode func() config.ViewMode, registerRefr
 		sc.AddClass("grid-metric")
 	}
 	var windRadios []*gtk.RadioButton
+	var refreshPollutionLimit func()
 	basicDisplayChecks := []*gtk.CheckButton{chkCity, chkIcon, chkTemp, chkDesc, chkTime, chkDate}
 	updateLiveMetricSensitivity := func() {
 		isHealth := getViewMode() == config.ViewModeHealth
@@ -1452,6 +1453,9 @@ func buildWidgetTab(m *manager, getViewMode func() config.ViewMode, registerRefr
 				c.SetTooltipText(m.t("settings.gridMode.metricLimit"))
 			}
 		}
+		if refreshPollutionLimit != nil {
+			refreshPollutionLimit()
+		}
 	}
 	gridModeCombo.Connect("changed", updateLiveMetricSensitivity)
 	for _, c := range liveMetricChecks {
@@ -1469,7 +1473,13 @@ func buildWidgetTab(m *manager, getViewMode func() config.ViewMode, registerRefr
 	pollutionTitle, _ := gtk.LabelNew("")
 	pollutionTitle.SetMarkup("<b>" + glib.MarkupEscapeText(m.t("settings.pollution.title")) + "</b>")
 	pollutionTitle.SetHAlign(gtk.ALIGN_START)
-	vbox.PackStart(pollutionTitle, false, false, 0)
+	pollutionHeading, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 12)
+	pollutionHeading.PackStart(pollutionTitle, false, false, 0)
+	pollutionMetricCount, _ := gtk.LabelNew("")
+	pollutionMetricCount.SetNoShowAll(true)
+	pollutionMetricCount.SetTooltipText("The Health & Air Quality grid displays up to six selected pollutants. Deselect one to choose another.")
+	pollutionHeading.PackStart(pollutionMetricCount, false, false, 0)
+	vbox.PackStart(pollutionHeading, false, false, 0)
 
 	pollutionSubtitle, _ := gtk.LabelNew(m.t("settings.pollution.subtitle"))
 	pollutionSubtitle.SetHAlign(gtk.ALIGN_START)
@@ -1614,19 +1624,64 @@ func buildWidgetTab(m *manager, getViewMode func() config.ViewMode, registerRefr
 	// section is switched out of its read-only state live, without needing to
 	// close and reopen the Settings dialog. It is a no-op when the config is not
 	// Pro, since Air Quality & Pollution is a Pro-only feature.
-	unlockPollution := func() {
-		if !m.cfg.IsPro() {
-			return
+	// 8 individual pollutants (excluding AQI) share the same 6/6 grid styling
+	// and limit as Weather Metrics when Health & Air Quality view is selected.
+	pollMetricChecks := []*gtk.CheckButton{
+		chkCO, chkNO, chkNO2, chkO3, chkSO2, chkNH3, chkPM25, chkPM10,
+	}
+	pollMetricLabels := []string{
+		m.t("settings.pollution.co"), m.t("settings.pollution.no"),
+		m.t("settings.pollution.no2"), m.t("settings.pollution.o3"),
+		m.t("settings.pollution.so2"), m.t("settings.pollution.nh3"),
+		m.t("settings.pollution.pm2_5"), m.t("settings.pollution.pm10"),
+	}
+	for _, c := range pollMetricChecks {
+		sc, _ := c.GetStyleContext()
+		sc.AddProvider(metricCSS, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+		sc.AddClass("grid-metric")
+	}
+
+	updatePollutionMetricSensitivity := func() {
+		pro := m.cfg.IsPro()
+		isHealth := getViewMode() == config.ViewModeHealth
+		chkAQI.SetSensitive(pro)
+		count := 0
+		for _, c := range pollMetricChecks {
+			if c.GetActive() {
+				count++
+			}
 		}
-		chkAQI.SetSensitive(true)
-		chkCO.SetSensitive(true)
-		chkNO.SetSensitive(true)
-		chkNO2.SetSensitive(true)
-		chkO3.SetSensitive(true)
-		chkSO2.SetSensitive(true)
-		chkNH3.SetSensitive(true)
-		chkPM25.SetSensitive(true)
-		chkPM10.SetSensitive(true)
+		pollutionMetricCount.SetText(fmt.Sprintf("%d / %d", count, maxMetricTiles))
+		pollutionMetricCount.SetVisible(isHealth)
+		selected := 0
+		for i, c := range pollMetricChecks {
+			if c.GetActive() {
+				selected++
+			}
+			overflow := isHealth && c.GetActive() && selected > maxMetricTiles
+			unavailable := isHealth && !c.GetActive() && count >= maxMetricTiles
+			c.SetSensitive(pro && !unavailable)
+			sc, _ := c.GetStyleContext()
+			sc.RemoveClass("grid-metric-overflow")
+			c.SetLabel(pollMetricLabels[i])
+			c.SetTooltipText("")
+			if overflow {
+				sc.AddClass("grid-metric-overflow")
+				c.SetLabel(pollMetricLabels[i] + " !")
+				c.SetTooltipText("Selected, but not displayed in the Health & Air Quality 6-tile grid.")
+			} else if unavailable {
+				c.SetTooltipText("The Health & Air Quality grid displays up to six selected pollutants. Deselect one to choose another.")
+			}
+		}
+	}
+	refreshPollutionLimit = updatePollutionMetricSensitivity
+	for _, c := range pollMetricChecks {
+		c.Connect("toggled", updatePollutionMetricSensitivity)
+	}
+	updatePollutionMetricSensitivity()
+
+	unlockPollution := func() {
+		updatePollutionMetricSensitivity()
 	}
 
 	// getPollutionFields starts from the saved fields so the ticker settings

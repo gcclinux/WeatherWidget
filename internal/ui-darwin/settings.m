@@ -173,6 +173,7 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
 // Widget tab — grid content & display fields
 @property (nonatomic, strong) NSPopUpButton *gridModePop;
 @property (nonatomic, strong) NSTextField *gridMetricCount;
+@property (nonatomic, strong) NSTextField *pollutionMetricCount;
 @property (nonatomic, strong) NSButton *dfCity;
 @property (nonatomic, strong) NSButton *dfIcon;
 @property (nonatomic, strong) NSButton *dfTemp;
@@ -1121,6 +1122,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 }
 
 - (void)onHealthProfileChanged:(id)sender {
+    [self updatePollutionLimitState];
     [self updateTickerUnlockedState];
 }
 
@@ -1136,17 +1138,55 @@ static NSImage *wwEyeImage(BOOL slash) {
     }
 }
 
-- (void)updatePollutionUnlockedState {
+- (void)updatePollutionLimitState {
     BOOL pro = [self isPro];
-    NSButton *buttons[] = {
-        self.pfAQI, self.pfCO, self.pfNO, self.pfNO2, self.pfO3,
+    BOOL isHealth = (self.viewHealth.state == NSControlStateValueOn);
+    if (self.pfAQI) {
+        self.pfAQI.enabled = pro;
+        self.pfAQI.toolTip = nil;
+    }
+    NSButton *pollMetrics[] = {
+        self.pfCO, self.pfNO, self.pfNO2, self.pfO3,
         self.pfSO2, self.pfNH3, self.pfPM25, self.pfPM10
     };
-    for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
-        if (buttons[i]) {
-            buttons[i].enabled = pro;
+    NSInteger count = 0;
+    for (size_t i = 0; i < sizeof(pollMetrics) / sizeof(pollMetrics[0]); i++) {
+        if (pollMetrics[i] && pollMetrics[i].state == NSControlStateValueOn) count++;
+    }
+    if (self.pollutionMetricCount) {
+        self.pollutionMetricCount.hidden = !isHealth;
+        self.pollutionMetricCount.stringValue = [NSString stringWithFormat:@"%ld / 6", (long)count];
+    }
+    NSInteger selected = 0;
+    for (size_t i = 0; i < sizeof(pollMetrics) / sizeof(pollMetrics[0]); i++) {
+        NSButton *b = pollMetrics[i];
+        if (!b) continue;
+        BOOL checked = (b.state == NSControlStateValueOn);
+        if (checked) selected++;
+        BOOL overflow = isHealth && checked && selected > 6;
+        BOOL unavailable = isHealth && !checked && count >= 6;
+        b.enabled = pro && !unavailable;
+        NSString *title = b.title;
+        if ([title hasSuffix:@" !"]) title = [title substringToIndex:title.length - 2];
+        b.title = overflow ? [title stringByAppendingString:@" !"] : title;
+        b.layer.borderWidth = overflow ? 1 : 0;
+        b.layer.borderColor = [NSColor colorWithRed:0.9 green:0.65 blue:0 alpha:1].CGColor;
+        if (overflow) {
+            b.toolTip = @"Selected, but not displayed in the Health & Air Quality 6-tile grid.";
+        } else if (unavailable) {
+            b.toolTip = @"The Health & Air Quality grid displays up to six selected pollutants. Deselect one to choose another.";
+        } else {
+            b.toolTip = nil;
         }
     }
+}
+
+- (void)onPollutionMetricChanged:(id)sender {
+    [self updatePollutionLimitState];
+}
+
+- (void)updatePollutionUnlockedState {
+    [self updatePollutionLimitState];
     [self updateTickerUnlockedState];
     [self updateHealthViewUnlockedState];
 }
@@ -1769,6 +1809,11 @@ static NSImage *wwEyeImage(BOOL slash) {
 
         // Air Quality & Pollution section.
         [doc addSubview:[s label:[s L:@"settings.pollution.title" fallback:@"Air Quality & Pollution"] frame:NSMakeRect(16, y, 300, 20) bold:YES]];
+        s.pollutionMetricCount = [s label:@"" frame:NSMakeRect(330, y, 90, 20) bold:YES];
+        s.pollutionMetricCount.textColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:1.0];
+        s.pollutionMetricCount.toolTip = @"The Health & Air Quality grid displays up to six selected pollutants. Deselect one to choose another.";
+        s.pollutionMetricCount.hidden = YES;
+        [doc addSubview:s.pollutionMetricCount];
         y -= 20;
         [doc addSubview:[s sublabel:[s L:@"settings.pollution.subtitle" fallback:@"Display live air pollutant concentrations on each card."]
             frame:NSMakeRect(16, y, 720, 18)]];
@@ -1791,6 +1836,14 @@ static NSImage *wwEyeImage(BOOL slash) {
         for (NSButton *b in @[s.pfAQI, s.pfCO, s.pfNO, s.pfNO2, s.pfO3, s.pfSO2, s.pfNH3, s.pfPM25, s.pfPM10]) {
             b.enabled = pro;
             [doc addSubview:b];
+        }
+        // Style the 8 individual pollutants (excluding AQI) identically to Weather Metrics.
+        for (NSButton *b in @[s.pfCO, s.pfNO, s.pfNO2, s.pfO3, s.pfSO2, s.pfNH3, s.pfPM25, s.pfPM10]) {
+            b.target = s;
+            b.action = @selector(onPollutionMetricChanged:);
+            b.wantsLayer = YES;
+            b.layer.cornerRadius = 4;
+            b.layer.backgroundColor = [NSColor colorWithRed:0.22 green:0.74 blue:0.97 alpha:0.12].CGColor;
         }
         y -= 30;
 
@@ -1907,6 +1960,7 @@ static NSImage *wwEyeImage(BOOL slash) {
                 (unavailable ? [self L:@"settings.gridMode.metricLimit" fallback:@"The enhanced grid displays up to six selected metrics. Deselect one to choose another."] : nil);
         }
     }
+    [self updatePollutionLimitState];
     [self updateTickerUnlockedState];
 }
 
@@ -3025,6 +3079,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     [_demoBanner release];
     [_gridModePop release];
     [_gridMetricCount release];
+    [_pollutionMetricCount release];
     [_dfCity release]; [_dfIcon release]; [_dfTemp release]; [_dfDesc release];
     [_dfHumidity release]; [_dfWind release]; [_dfTime release]; [_dfDate release];
     [_dfWindGust release]; [_dfDewPoint release]; [_dfPressure release]; [_dfUVIndex release];
