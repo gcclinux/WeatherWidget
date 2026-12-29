@@ -94,6 +94,21 @@ func TestResolveStyleModeOS(t *testing.T) {
 	if got := ResolveStyle(&config.Config{ViewMode: "classic"}); got != "classic" {
 		t.Errorf("ResolveStyle(classic) = %q, want classic", got)
 	}
+	if got := ResolveStyle(&config.Config{ViewMode: config.ViewModeHealth}); got != "health" {
+		t.Errorf("ResolveStyle(health demo) = %q, want health", got)
+	}
+	if got := ResolveStyle(&config.Config{
+		ViewMode:  config.ViewModeHealth,
+		APIConfig: &config.APIConfig{Provider: "easyweatherwidget", APIKey: "pro-uuid-key"},
+	}); got != "health" {
+		t.Errorf("ResolveStyle(health pro) = %q, want health", got)
+	}
+	if got := ResolveStyle(&config.Config{
+		ViewMode:  config.ViewModeHealth,
+		APIConfig: &config.APIConfig{Provider: "openweathermap", APIKey: "owm-key"},
+	}); got != "enhanced" {
+		t.Errorf("ResolveStyle(health free) = %q, want enhanced", got)
+	}
 	if got := ResolveStyle(&config.Config{ViewMode: "unknown"}); got != "enhanced" {
 		t.Errorf("ResolveStyle(unknown) = %q, want enhanced", got)
 	}

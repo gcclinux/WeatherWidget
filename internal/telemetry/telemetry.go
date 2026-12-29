@@ -88,7 +88,11 @@ func ResolveStyle(cfg *config.Config) string {
 	if strings.EqualFold(strings.TrimSpace(string(cfg.ViewMode)), "classic") {
 		return "classic"
 	}
-	return string(config.NormalizeViewMode(cfg.ViewMode))
+	mode := config.NormalizeViewMode(cfg.ViewMode)
+	if mode == config.ViewModeHealth && !cfg.AllowsHealthView() {
+		return string(config.ViewModeEnhanced)
+	}
+	return string(mode)
 }
 
 // ResolveMode classifies the active license tier as "demo", "free", or "pro".
