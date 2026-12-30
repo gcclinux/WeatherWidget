@@ -29,10 +29,14 @@
     apiKey: "",
     unit: "C",
     locale: detectDefaultLocale(),
-    cities: ["New York, US", "Beijing, CN"],
+    cities: ["London, GB", "New York, US", "Amsterdam, NL"],
     profiles: ["sensitive"],
     pollutants: [...HealthEngine.DEFAULT_POLLUTANTS],
-    cityTimezones: {},
+    cityTimezones: {
+      "London, GB": "Europe/London",
+      "New York, US": "America/New_York",
+      "Amsterdam, NL": "Europe/Amsterdam",
+    },
     cache: {},
     lastFetchedAt: null,
     activeIndex: 0,
@@ -838,9 +842,20 @@
     return Date.now() - cached.fetchedAt > STALE_MS;
   }
 
+  function isFreeCity(cityName) {
+    const { city, region } = parseCityAndRegion(cityName);
+    const c = city.toLowerCase();
+    const r = region.toUpperCase();
+    return (c === "london" && r === "GB") || (c === "new york" && r === "US") || (c === "amsterdam" && r === "NL");
+  }
+
   async function refreshCity(cityName, { force = false, reason = "view" } = {}) {
-    if (!cityName || !state.apiKey) {
-      if (reason === "manual" && !state.apiKey) {
+    if (!cityName) return;
+    // When no Pro API key is configured, use "free" internally for the 3 default demo cities
+    // while keeping state.apiKey (and the Settings input field) empty.
+    const effectiveKey = state.apiKey && state.apiKey.trim() ? state.apiKey.trim() : "free";
+    if (effectiveKey === "free" && !isFreeCity(cityName)) {
+      if (reason === "manual") {
         showToast("Add your WeatherGateway (Pro) key in Settings");
       }
       return;
@@ -851,7 +866,7 @@
     fetchingCities.add(cityName);
     isFetching = fetchingCities.size > 0;
     try {
-      const data = await fetchCityLive(cityName, state.apiKey);
+      const data = await fetchCityLive(cityName, effectiveKey);
       state.cache[cityName] = data;
       state.lastFetchedAt = Date.now();
       saveState();
@@ -1230,6 +1245,7 @@
       draftPollutants = [...state.pollutants];
       render();
       showToast("Local data cleared");
+      refreshActiveCity({ force: true, reason: "open" });
     });
   }
 
@@ -1469,7 +1485,7 @@
 
   // Pull ONLY the currently visible city when app becomes visible again (never in background)
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && state.apiKey) {
+    if (document.visibilityState === "visible") {
       refreshActiveCity({ reason: "resume" });
     }
   });
@@ -1485,7 +1501,7 @@
     render();
     if (rawHash) {
       await applyImportedConfig(rawHash);
-    } else if (state.apiKey) {
+    } else {
       refreshActiveCity({ reason: "open" });
     }
   })();
