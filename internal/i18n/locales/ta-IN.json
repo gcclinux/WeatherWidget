@@ -27,7 +27,7 @@
   "error.settings.noCityFound": "'%s' உடன் பொருந்தும் எந்த நகரமும் கிடைக்கவில்லை",
   "error.settings.parseFailed": "தேடல் பதிலை பாகுபடுத்த முடியவில்லை: %v",
   "error.settings.readError": "படிக்கும் பிழை: %v",
-  "error.settings.regionRequiredEww": "EasyWeatherWidget மூலம் தேட பகுதி, நாடு தேவை",
+  "error.settings.regionRequiredEww": "WeatherGateway மூலம் தேட பகுதி, நாடு தேவை",
   "error.settings.saveFailed": "அமைப்புகளைச் சேமிக்க முடியவில்லை: %v",
   "error.settings.searchApiError": "தேடல் API பிழை: %d",
   "error.settings.searchFailed": "தேடல் தோல்வியடைந்தது: %v",

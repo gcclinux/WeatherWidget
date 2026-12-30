@@ -26,7 +26,7 @@
   "error.settings.noCityFound": "'%s' ile eşleşen şehir bulunamadı",
   "error.settings.parseFailed": "arama yanıtı ayrıştırılamadı: %v",
   "error.settings.readError": "okuma hatası: %v",
-  "error.settings.regionRequiredEww": "EasyWeatherWidget üzerinden arama için Bölge, Ülke zorunludur",
+  "error.settings.regionRequiredEww": "WeatherGateway üzerinden arama için Bölge, Ülke zorunludur",
   "error.settings.saveFailed": "yapılandırma kaydedilemedi: %v",
   "error.settings.searchApiError": "arama API hatası: %d",
   "error.settings.searchFailed": "arama başarısız: %v",

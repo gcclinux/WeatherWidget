@@ -722,18 +722,46 @@ function maskApiKey(key) {
   if (!key) return '';
   return key.replace(/[^-]/g, '•');
 }
+let qrRenderSeq = 0;
+function refreshActivationQR(key) {
+  const img = el('activation-qr-img');
+  const qrCard = el('activation-qr-card');
+  if (!img || !qrCard) return;
+  if (!key || typeof window.goGetImportQR !== 'function') {
+    qrCard.hidden = true;
+    img.removeAttribute('src');
+    return;
+  }
+  const seq = ++qrRenderSeq;
+  const locale = (currentConfig && currentConfig.locale) || 'en-GB';
+  const cities = (currentConfig && Array.isArray(currentConfig.cities)) ? currentConfig.cities : [];
+  window.goGetImportQR(locale, cities, key)
+    .then((dataURI) => {
+      if (seq !== qrRenderSeq) return;
+      if (dataURI) {
+        img.src = dataURI;
+        qrCard.hidden = false;
+      }
+    })
+    .catch(() => {
+      if (seq !== qrRenderSeq) return;
+      qrCard.hidden = true;
+    });
+}
 function updateActivationCard() {
   const key = el('input-api-key').value.trim();
   const isProProvider = el('sel-provider').value === 'easyweatherwidget';
   const showCard = key.length > 0 || isProProvider;
-  el('activation-card').hidden = !showCard;
+  el('activation-row').hidden = !showCard;
   const keyEl = el('activation-key');
   if (key.length > 0) {
     keyEl.hidden = false;
     keyEl.textContent = apiKeyVisible ? key : maskApiKey(key);
+    refreshActivationQR(key);
   } else {
     keyEl.hidden = true;
     keyEl.textContent = '';
+    refreshActivationQR('');
   }
 }
 el('btn-toggle-api-key').addEventListener('click', () => {

@@ -21,6 +21,7 @@ import (
 	"weatherwidget/internal/config"
 	"weatherwidget/internal/geolocation"
 	"weatherwidget/internal/i18n"
+	"weatherwidget/internal/qrcode"
 	"weatherwidget/internal/weather"
 	"weatherwidget/winres"
 
@@ -276,6 +277,10 @@ func (m *Manager) OpenSettings() {
 			}
 			saved = true
 			return nil
+		})
+
+		bind("goGetImportQR", func(locale string, cities []config.CityConfig, apiKey string) (string, error) {
+			return qrcode.GenerateDataURI(locale, cities, strings.TrimSpace(apiKey), 240)
 		})
 
 		bind("goGetPosition", func() []int {

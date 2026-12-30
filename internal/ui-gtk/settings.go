@@ -20,6 +20,7 @@ import (
 	"weatherwidget/assets"
 	"weatherwidget/internal/config"
 	"weatherwidget/internal/geolocation"
+	"weatherwidget/internal/qrcode"
 	"weatherwidget/internal/weather/remoteapi"
 )
 
@@ -328,7 +329,7 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 	vbox.PackStart(providerLabel, false, false, 0)
 
 	providerCombo, _ := gtk.ComboBoxTextNew()
-	providerCombo.AppendText("EasyWeatherWidget (Pro)")
+	providerCombo.AppendText("WeatherGateway (Pro)")
 	providerCombo.AppendText("OpenWeatherMap (Free)")
 	providerCombo.AppendText("Demo Mode")
 	selectedProvider := 0
@@ -380,7 +381,7 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 	checkConnBtn.Connect("clicked", func() {
 		provIdx := providerCombo.GetActive()
 		providerValue := "easyweatherwidget"
-		providerName := "EasyWeatherWidget"
+		providerName := "WeatherGateway"
 		if provIdx == 1 {
 			providerValue = "openweathermap"
 			providerName = "OpenWeatherMap"
@@ -413,7 +414,10 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 		}()
 	})
 
-	// Activation card frame — shown when a Pro API key is active or just generated.
+	// Activation card row — shown when a Pro API key is active or just generated.
+	// Left side: API key activation card. Right side: Android import QR code.
+	activationRow, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 10)
+
 	activationFrame, _ := gtk.FrameNew("")
 	activationBox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 4)
 	activationBox.SetMarginTop(6)
@@ -432,8 +436,54 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 	activationBox.PackStart(activationMsgLabel, false, false, 0)
 	activationFrame.Add(activationBox)
 
+	qrFrame, _ := gtk.FrameNew("")
+	qrFrame.SetTooltipText("Scan with the Android app to import locale, cities, and API key.")
+	qrBox, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 4)
+	qrBox.SetMarginTop(6)
+	qrBox.SetMarginBottom(6)
+	qrBox.SetMarginStart(6)
+	qrBox.SetMarginEnd(6)
+
+	qrImage, _ := gtk.ImageNew()
+	qrImage.SetSizeRequest(108, 108)
+	qrCaption, _ := gtk.LabelNew("Scan to import")
+	qrCaption.SetHAlign(gtk.ALIGN_CENTER)
+
+	qrBox.PackStart(qrImage, false, false, 0)
+	qrBox.PackStart(qrCaption, false, false, 0)
+	qrFrame.Add(qrBox)
+
+	activationRow.PackStart(activationFrame, true, true, 0)
+	activationRow.PackStart(qrFrame, false, false, 0)
+
 	activationKey := ""
 	activationShown := false
+	updateQRCode := func() {
+		key := strings.TrimSpace(activationKey)
+		if key == "" {
+			qrImage.Clear()
+			return
+		}
+		pngBytes, err := qrcode.GeneratePNG(m.cfg.Locale, m.cfg.Cities, key, 116)
+		if err != nil {
+			log.Printf("settings: generate import qr code: %v", err)
+			return
+		}
+		loader, err := gdk.PixbufLoaderNew()
+		if err != nil {
+			return
+		}
+		if _, err := loader.Write(pngBytes); err != nil {
+			_ = loader.Close()
+			return
+		}
+		if err := loader.Close(); err != nil {
+			return
+		}
+		if pb, err := loader.GetPixbuf(); err == nil && pb != nil {
+			qrImage.SetFromPixbuf(pb)
+		}
+	}
 	updateActivationKey := func() {
 		key := activationKey
 		if !apiKeyEntry.GetVisibility() {
@@ -445,6 +495,9 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 			}, key)
 		}
 		activationKeyLabel.SetMarkup(fmt.Sprintf("<tt>%s</tt>", glib.MarkupEscapeText(key)))
+		if activationShown {
+			updateQRCode()
+		}
 	}
 	toggleKeyBtn.Connect("clicked", func() {
 		visible := !apiKeyEntry.GetVisibility()
@@ -471,10 +524,10 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 		activationShown = true
 		updateActivationKey()
 		activationMsgLabel.SetText(m.t("settings.provider.apiKeyActivation.message"))
-		activationFrame.ShowAll()
+		activationRow.ShowAll()
 	}
 
-	activationFrame.Hide()
+	activationRow.Hide()
 
 	if m.cfg.APIConfig != nil && m.cfg.APIConfig.Provider == "easyweatherwidget" && len(m.cfg.APIConfig.APIKey) == ewwAPIKeyLen {
 		showActivationCard(m.cfg.APIConfig.APIKey)
@@ -482,7 +535,7 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 
 	updateGetApiBtn := func() {
 		provIdx := providerCombo.GetActive()
-		if provIdx == 0 { // EasyWeatherWidget (Pro)
+		if provIdx == 0 { // WeatherGateway (Pro)
 			getApiBtn.SetLabel(m.t("settings.provider.getProApi"))
 		} else { // OpenWeatherMap (Free)
 			getApiBtn.SetLabel(m.t("settings.provider.getFreeApi"))
@@ -518,7 +571,7 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 
 	getApiBtn.Connect("clicked", func() {
 		provIdx := providerCombo.GetActive()
-		if provIdx == 0 { // EasyWeatherWidget (Pro)
+		if provIdx == 0 { // WeatherGateway (Pro)
 			handleGetProAPI()
 		} else {
 			openURL("https://openweathermap.org/")
@@ -539,7 +592,7 @@ func buildProviderTab(m *manager, parent *gtk.Dialog, getCities func() []config.
 	noteLabel.SetLineWrap(true)
 	vbox.PackStart(noteLabel, false, false, 0)
 
-	vbox.PackStart(activationFrame, false, false, 0)
+	vbox.PackStart(activationRow, false, false, 0)
 
 	// Pro features note banner.
 	providerProBox, _ := gtk.BoxNew(gtk.ORIENTATION_HORIZONTAL, 0)

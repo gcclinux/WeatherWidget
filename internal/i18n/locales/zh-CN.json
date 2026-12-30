@@ -27,7 +27,7 @@
   "error.settings.noCityFound": "未找到匹配 '%s' 的城市",
   "error.settings.parseFailed": "解析搜索结果失败: %v",
   "error.settings.readError": "读取失败: %v",
-  "error.settings.regionRequiredEww": "使用 EasyWeatherWidget 搜索时需要填写区域、国家代码",
+  "error.settings.regionRequiredEww": "使用 WeatherGateway 搜索时需要填写区域、国家代码",
   "error.settings.saveFailed": "保存配置失败: %v",
   "error.settings.searchApiError": "搜索 API 返回错误: %d",
   "error.settings.searchFailed": "搜索失败: %v",

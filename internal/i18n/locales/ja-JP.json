@@ -27,7 +27,7 @@
   "error.settings.noCityFound": "'%s' に一致する都市が見つかりませんでした",
   "error.settings.parseFailed": "検索応答の解析に失敗しました: %v",
   "error.settings.readError": "読み込みエラー: %v",
-  "error.settings.regionRequiredEww": "EasyWeatherWidget で検索するには地域、国コードが必要です",
+  "error.settings.regionRequiredEww": "WeatherGateway で検索するには地域、国コードが必要です",
   "error.settings.saveFailed": "設定の保存に失敗しました: %v",
   "error.settings.searchApiError": "検索APIエラー: %d",
   "error.settings.searchFailed": "検索に失敗しました: %v",

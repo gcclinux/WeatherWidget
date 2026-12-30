@@ -174,7 +174,7 @@ func TestSettingsSwitchRemoteProviderAndRejectDatabase(t *testing.T) {
 		t.Fatal("expected local_database data source to be rejected")
 	}
 
-	// Switch between EasyWeatherGateway (Pro) and OpenWeatherMap (Free).
+	// Switch between WeatherGateway (Pro) and OpenWeatherMap (Free).
 	next := *cfg
 	next.DataSource = config.DataSourceRemoteAPI
 	next.RefreshInterval = 120

@@ -15,6 +15,7 @@
 // the settings surface and marshals config in/out.
 
 #import <Cocoa/Cocoa.h>
+#import <CoreImage/CoreImage.h>
 
 // ── Go callback declarations ──────────────────────────────────────────────────
 // These are //export-ed from settings_cb.go.
@@ -153,6 +154,8 @@ static inline NSNumber *jbool(BOOL v) { return v ? @YES : @NO; }
 @property (nonatomic, strong) NSTextField       *intervalField;
 @property (nonatomic, strong) NSView            *activationCard;
 @property (nonatomic, strong) NSTextField       *activationKeyLbl;
+@property (nonatomic, strong) NSView            *activationQRCard;
+@property (nonatomic, strong) NSImageView       *activationQRImageView;
 
 // Locations tab
 @property (nonatomic, strong) NSView        *demoBanner;
@@ -458,7 +461,7 @@ static NSString *wwMaskApiKey(NSString *key) {
     NSTabViewItem *item = [[NSTabViewItem alloc] initWithIdentifier:@"provider"];
     item.label = [self L:@"settings.tab.provider" fallback:@"Provider"];
 
-    CGFloat docH = 650;
+    CGFloat docH = 686;
     WWSettingsController *weakSelf = self;
     NSScrollView *scroll = [self scrollableWithDocumentHeight:docH buildBlock:^(NSView *doc) {
         WWSettingsController *s = weakSelf;
@@ -466,7 +469,7 @@ static NSString *wwMaskApiKey(NSString *key) {
 
         [doc addSubview:[s label:[s L:@"settings.provider.label" fallback:@"Provider"] frame:NSMakeRect(16, y, 72, 20) bold:NO]];
         s.providerPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(92, y - 2, 522, 26) pullsDown:NO];
-        [s.providerPop addItemsWithTitles:@[@"EasyWeatherWidget (Pro)", @"OpenWeatherMap (Free)", @"Demo Mode"]];
+        [s.providerPop addItemsWithTitles:@[@"WeatherGateway (Pro)", @"OpenWeatherMap (Free)", @"Demo Mode"]];
         s.providerPop.target = s;
         s.providerPop.action = @selector(onProviderChanged:);
         [doc addSubview:s.providerPop];
@@ -519,15 +522,16 @@ static NSString *wwMaskApiKey(NSString *key) {
         [doc addSubview:note];
         y -= 64;
 
-        // ── "Your Pro API Key" activation card ────────────────────────────────────
-        // Shown when the configured provider is EasyWeatherWidget (Pro) with a
+        // ── "Your Pro API Key" activation card + Android import QR code ───────────
+        // Shown when the configured provider is WeatherGateway (Pro) with a
         // full-length (UUID, 36-char) key — mirrors GTK's showActivationCard.
         NSDictionary *api = s.cfg[@"apiConfig"];
         NSString *provider = api[@"provider"] ?: @"";
         NSString *apiKey = api[@"apiKey"] ?: @"";
         BOOL isProKey = [provider isEqualToString:@"easyweatherwidget"] && apiKey.length == 36;
 
-        NSView *card = [[NSView alloc] initWithFrame:NSMakeRect(16, y - 96, 744, 96)];
+        CGFloat cardH = 132;
+        NSView *card = [[NSView alloc] initWithFrame:NSMakeRect(16, y - cardH, 596, cardH)];
         card.wantsLayer = YES;
         card.layer.cornerRadius = 8;
         card.layer.borderWidth = 1.0;
@@ -536,7 +540,7 @@ static NSString *wwMaskApiKey(NSString *key) {
 
         NSTextField *cardTitle = [s label:
             [s L:@"settings.provider.apiKeyActivation.title" fallback:@"Your Pro API Key"]
-            frame:NSMakeRect(12, 68, 720, 20) bold:YES];
+            frame:NSMakeRect(12, cardH - 30, 572, 20) bold:YES];
         [card addSubview:cardTitle];
 
         NSString *initialKeyStr = s.apiKeyVisible ? apiKey : wwMaskApiKey(apiKey);
@@ -544,7 +548,7 @@ static NSString *wwMaskApiKey(NSString *key) {
         keyLbl.font = [NSFont fontWithName:@"Menlo" size:12] ?: [NSFont systemFontOfSize:12];
         keyLbl.textColor = [NSColor whiteColor];
         keyLbl.selectable = YES;
-        keyLbl.frame = NSMakeRect(12, 46, 720, 18);
+        keyLbl.frame = NSMakeRect(12, cardH - 56, 572, 18);
         [card addSubview:keyLbl];
         s.activationKeyLbl = keyLbl;
 
@@ -552,13 +556,45 @@ static NSString *wwMaskApiKey(NSString *key) {
             [s L:@"settings.provider.apiKeyActivation.message"
               fallback:@"Keep this key safe. It is, or will be, activated once your subscription is "
                         "confirmed and will be disabled if the subscription is cancelled."]
-            frame:NSMakeRect(12, 6, 720, 36)];
+            frame:NSMakeRect(12, 12, 572, 56)];
         [card addSubview:msg];
 
         card.hidden = !isProKey;
         [doc addSubview:card];
         s.activationCard = card;
-        y -= 108;
+
+        NSView *qrCard = [[NSView alloc] initWithFrame:NSMakeRect(628, y - cardH, 132, cardH)];
+        qrCard.wantsLayer = YES;
+        qrCard.layer.cornerRadius = 8;
+        qrCard.layer.borderWidth = 1.0;
+        qrCard.layer.borderColor = [NSColor colorWithWhite:1.0 alpha:0.16].CGColor;
+        qrCard.layer.backgroundColor = [NSColor colorWithWhite:1.0 alpha:0.05].CGColor;
+
+        NSImageView *qrView = [[NSImageView alloc] initWithFrame:NSMakeRect(15, 22, 102, 102)];
+        qrView.wantsLayer = YES;
+        qrView.layer.backgroundColor = [NSColor whiteColor].CGColor;
+        qrView.layer.cornerRadius = 4;
+        qrView.layer.masksToBounds = YES;
+        qrView.imageScaling = NSImageScaleProportionallyUpOrDown;
+        qrView.toolTip = [s L:@"settings.provider.qrTooltip"
+                           fallback:@"Scan with the Android app to import locale, cities, and API key."];
+        [qrCard addSubview:qrView];
+        s.activationQRImageView = qrView;
+
+        NSTextField *qrLbl = [NSTextField labelWithString:
+            [s L:@"settings.provider.qrLabel" fallback:@"Scan to import"]];
+        qrLbl.font = [NSFont systemFontOfSize:10];
+        qrLbl.textColor = [NSColor colorWithWhite:0.72 alpha:1.0];
+        qrLbl.alignment = NSTextAlignmentCenter;
+        qrLbl.frame = NSMakeRect(4, 4, 124, 14);
+        [qrCard addSubview:qrLbl];
+
+        qrCard.hidden = !isProKey;
+        [doc addSubview:qrCard];
+        s.activationQRCard = qrCard;
+
+        [s updateQRCode];
+        y -= (cardH + 12);
 
         // ── Pro features note (persistent blue benefit line) ──────────────────────
         NSTextField *proNote = [s sublabel:
@@ -663,6 +699,104 @@ static NSImage *wwEyeImage(BOOL slash) {
     }
 }
 
+static NSImage *wwGenerateQRImage(NSString *payload, CGFloat targetSize) {
+    if (!payload || payload.length == 0) return nil;
+    NSData *data = [payload dataUsingEncoding:NSUTF8StringEncoding];
+    if (!data) return nil;
+
+    CIFilter *filter = [CIFilter filterWithName:@"CIQRCodeGenerator"];
+    if (!filter) return nil;
+    [filter setValue:data forKey:@"inputMessage"];
+    [filter setValue:@"M" forKey:@"inputCorrectionLevel"];
+
+    CIImage *ciImage = filter.outputImage;
+    if (!ciImage) return nil;
+
+    CGRect extent = CGRectIntegral(ciImage.extent);
+    if (extent.size.width <= 0 || extent.size.height <= 0) return nil;
+
+    // Render to a crisp bitmap with a 2-module white quiet zone and nearest-neighbor scaling.
+    CGFloat quiet = 2.0;
+    CGFloat totalModules = extent.size.width + quiet * 2.0;
+    NSInteger scale = (NSInteger)ceil(targetSize / totalModules);
+    if (scale < 1) scale = 1;
+    NSInteger pxSize = (NSInteger)(totalModules * scale);
+
+    CIContext *ciCtx = [CIContext contextWithOptions:nil];
+    CGImageRef qrCG = [ciCtx createCGImage:ciImage fromRect:extent];
+    if (!qrCG) return nil;
+
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, pxSize, pxSize, 8, 0, cs,
+                                             (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(cs);
+    if (!ctx) {
+        CGImageRelease(qrCG);
+        return nil;
+    }
+
+    CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 1.0);
+    CGContextFillRect(ctx, CGRectMake(0, 0, pxSize, pxSize));
+    CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
+    CGRect drawRect = CGRectMake(quiet * scale, quiet * scale,
+                                 extent.size.width * scale, extent.size.height * scale);
+    CGContextDrawImage(ctx, drawRect, qrCG);
+
+    CGImageRef finalCG = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    CGImageRelease(qrCG);
+    if (!finalCG) return nil;
+
+    NSImage *result = [[[NSImage alloc] initWithCGImage:finalCG size:NSMakeSize(targetSize, targetSize)] autorelease];
+    CGImageRelease(finalCG);
+    return result;
+}
+
+- (NSString *)buildQRConfigJSON {
+    NSString *locale = self.selectedLangCode ?: self.cfg[@"locale"] ?: @"en-GB";
+    NSString *apiKey = [self currentApiKey];
+    if (apiKey.length == 0) {
+        NSDictionary *api = self.cfg[@"apiConfig"];
+        apiKey = api[@"apiKey"] ?: @"";
+    }
+
+    NSMutableArray *citiesArr = [NSMutableArray array];
+    NSArray *sourceCities = self.cities.count > 0 ? self.cities : (self.cfg[@"cities"] ?: @[]);
+    for (NSDictionary *c in sourceCities) {
+        if (![c isKindOfClass:[NSDictionary class]]) continue;
+        NSMutableDictionary *entry = [NSMutableDictionary dictionary];
+        if (c[@"name"])      entry[@"name"]      = c[@"name"];
+        if (c[@"region"])    entry[@"region"]    = c[@"region"];
+        if (c[@"latitude"])  entry[@"latitude"]  = c[@"latitude"];
+        if (c[@"longitude"]) entry[@"longitude"] = c[@"longitude"];
+        if (c[@"timezone"] && [c[@"timezone"] length] > 0) entry[@"timezone"] = c[@"timezone"];
+        [citiesArr addObject:entry];
+    }
+
+    NSDictionary *payload = @{
+        @"locale": locale,
+        @"cities": citiesArr,
+        @"apiConfig": @{
+            @"apiKey": apiKey
+        }
+    };
+
+    NSError *err = nil;
+    NSData *jsonData = [NSJSONSerialization dataWithJSONObject:payload options:0 error:&err];
+    if (!jsonData || err) return nil;
+    return [[[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding] autorelease];
+}
+
+- (void)updateQRCode {
+    if (!self.activationQRImageView) return;
+    NSString *json = [self buildQRConfigJSON];
+    if (json.length == 0) return;
+    NSImage *qr = wwGenerateQRImage(json, 300.0);
+    if (qr) {
+        self.activationQRImageView.image = qr;
+    }
+}
+
 - (void)updateActivationCardState {
     if (!self.activationCard) return;
     NSString *liveKey = [self currentApiKey];
@@ -671,6 +805,12 @@ static NSImage *wwEyeImage(BOOL slash) {
         self.activationKeyLbl.stringValue = self.apiKeyVisible ? liveKey : wwMaskApiKey(liveKey);
     }
     self.activationCard.hidden = !isProKey;
+    if (self.activationQRCard) {
+        self.activationQRCard.hidden = !isProKey;
+    }
+    if (isProKey) {
+        [self updateQRCode];
+    }
 }
 
 - (void)resetDemoCitiesOnly {
@@ -777,7 +917,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 
     BOOL isOwm = (_providerPop.indexOfSelectedItem == 1);
     NSString *provider = isOwm ? @"openweathermap" : @"easyweatherwidget";
-    NSString *providerName = [(_providerPop.titleOfSelectedItem ?: (isOwm ? @"OpenWeatherMap (Free)" : @"EasyWeatherWidget (Pro)")) copy];
+    NSString *providerName = [(_providerPop.titleOfSelectedItem ?: (isOwm ? @"OpenWeatherMap (Free)" : @"WeatherGateway (Pro)")) copy];
     NSString *capturedKey = [apiKey copy];
     WWSettingsController *weakSelf = self;
 
@@ -794,6 +934,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 
                 if (errStr) {
                     if (s.activationCard) s.activationCard.hidden = YES;
+                    if (s.activationQRCard) s.activationQRCard.hidden = YES;
                     NSString *msg = [s formatConnectionFailedMsgWithProvider:providerName detail:errStr];
                     [s showAlert:[s L:@"settings.provider.connectionFailedTitle" fallback:@"Connection Failed"] info:msg];
                 } else {
@@ -833,6 +974,8 @@ static NSImage *wwEyeImage(BOOL slash) {
         self.activationKeyLbl.stringValue = self.apiKeyVisible ? clientRef : wwMaskApiKey(clientRef);
     }
     if (self.activationCard) self.activationCard.hidden = NO;
+    if (self.activationQRCard) self.activationQRCard.hidden = NO;
+    [self updateQRCode];
 
     NSString *updated = [self buildUpdatedJSON];
     settingsSaveCB([updated UTF8String]);
@@ -1262,11 +1405,11 @@ static NSImage *wwEyeImage(BOOL slash) {
     NSString *region = [self.addRegionField.stringValue
         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
 
-    // For the EasyWeatherWidget provider, Region is required to narrow the search.
+    // For the WeatherGateway provider, Region is required to narrow the search.
     if ([provider isEqualToString:@"easyweatherwidget"] && region.length == 0) {
         [self showAlert:[self L:@"settings.locations.searchBtn" fallback:@"Search API"]
                    info:[self L:@"error.settings.regionRequiredEww"
-                            fallback:@"Region, Country is required to search via EasyWeatherWidget."]];
+                            fallback:@"Region, Country is required to search via WeatherGateway."]];
         return;
     }
 
@@ -1393,6 +1536,7 @@ static NSImage *wwEyeImage(BOOL slash) {
 // Rebuilds the city rows in the stack view from self.cities.
 - (void)refreshCityList {
     if (!self.cityListStack) return;
+    [self updateQRCode];
     for (NSView *sub in [self.cityListStack.arrangedSubviews copy]) {
         [self.cityListStack removeArrangedSubview:sub];
         [sub removeFromSuperview];
@@ -2189,6 +2333,7 @@ static NSImage *wwEyeImage(BOOL slash) {
     for (WWLangCard *c in self.langCards) {
         c.selected = [c.code isEqualToString:card.code];
     }
+    [self updateQRCode];
 }
 
 // Radio buttons only auto-deselect their siblings when they share the same

@@ -298,7 +298,7 @@
             <label class="checkbox-pill"><input type="checkbox" id="pf-nh3"> Ammonia (NH3)</label>
           </div>
           </fieldset>
-          <p class="setting-hint" style="margin-top: 16px;">Pollution data is available with EasyWeatherWidget Pro.</p>
+          <p class="setting-hint" style="margin-top: 16px;">Pollution data is available with WeatherGateway Pro.</p>
         </div>
       </section>
 
@@ -356,7 +356,7 @@
               <label class="checkbox-pill"><input type="checkbox" id="tf-nh3"> Ammonia (NH3)</label>
             </div>
           </fieldset>
-          <p class="setting-hint" style="margin-top: 16px;">Pollution and ticker feeds are available with EasyWeatherWidget Pro.</p>
+          <p class="setting-hint" style="margin-top: 16px;">Pollution and ticker feeds are available with WeatherGateway Pro.</p>
         </div>
       </section>
 
@@ -381,7 +381,7 @@
               <span class="setting-hint">Choose your preferred weather data provider</span>
             </div>
             <select id="sel-provider" class="input-select">
-              <option value="easyweatherwidget">Pro - EasyWeatherGateway</option>
+              <option value="easyweatherwidget">Pro - WeatherGateway</option>
               <option value="openweathermap">FREE - OpenWeatherMap</option>
               <option value="demo">Demo Mode</option>
             </select>
@@ -390,7 +390,7 @@
           <div class="setting-row" id="row-api-key">
             <div class="setting-info">
               <label class="setting-label">API Key</label>
-              <span class="setting-hint">Required for OpenWeatherMap and EasyWeatherWidget Pro</span>
+              <span class="setting-hint">Required for OpenWeatherMap and WeatherGateway Pro</span>
             </div>
             <div class="api-key-group">
               <input type="text" id="input-api-key" placeholder="Enter API Key" class="input-text api-key-input masked" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true">
@@ -400,16 +400,22 @@
               </button>
             </div>
           </div>
-          <div id="activation-card" class="activation-card" hidden>
-            <div class="activation-header">
-              <span id="activation-title" class="activation-title">Your Pro API Key</span>
-              <code id="activation-key" class="activation-key"></code>
+          <div id="activation-row" class="activation-row" hidden>
+            <div id="activation-card" class="activation-card">
+              <div class="activation-header">
+                <span id="activation-title" class="activation-title">Your Pro API Key</span>
+                <code id="activation-key" class="activation-key"></code>
+              </div>
+              <p id="activation-message" class="activation-message">Keep this key safe. It is, or will be, activated once your subscription is confirmed and will be disabled if the subscription is cancelled.</p>
             </div>
-            <p id="activation-message" class="activation-message">Keep this key safe. It is, or will be, activated once your subscription is confirmed and will be disabled if the subscription is cancelled.</p>
+            <div id="activation-qr-card" class="activation-qr-card" title="Scan with the Android app to import locale, cities, and API key.">
+              <img id="activation-qr-img" class="activation-qr-img" alt="Import settings QR code" />
+              <span class="activation-qr-label">Scan to import</span>
+            </div>
           </div>
           <div class="setting-row">
               <a href="https://openweathermap.org/" id="link-get-free-api" class="about-link">Get an OpenWeatherMap API key</a>
-              <a href="#get-pro" id="link-get-pro-api" class="about-link">EasyWeatherWidget Pro</a>
+              <a href="#get-pro" id="link-get-pro-api" class="about-link">WeatherGateway Pro</a>
           </div>
           </div>
 

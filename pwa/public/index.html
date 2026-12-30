@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f0b1d" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Weather Health" />
+  <title>WeatherWidget · Health View</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ribbon ribbon-1"></div>
+    <div class="ribbon ribbon-2"></div>
+    <div class="glow glow-1"></div>
+    <div class="glow glow-2"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Swipeable city pager (cities + Settings slide at the end) -->
+    <main class="pager" id="pager" aria-label="Cities health cards and settings"></main>
+
+    <!-- Pagination dots -->
+    <footer class="pager-footer">
+      <button class="nav-arrow" id="prevCityBtn" type="button" aria-label="Previous slide">‹</button>
+      <div class="dots" id="dots" role="tablist" aria-label="Slide selector"></div>
+      <button class="nav-arrow" id="nextCityBtn" type="button" aria-label="Next slide">›</button>
+    </footer>
+  </div>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Zone detail popover -->
+  <div class="zone-modal" id="zoneModal" role="dialog" aria-modal="true" hidden>
+    <div class="zone-modal-card">
+      <div class="zone-modal-head">
+        <span class="zone-dot" id="zoneModalDot"></span>
+        <strong id="zoneModalTitle">Zone</strong>
+        <button class="icon-btn small" id="closeZoneModalBtn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="zone-modal-level" id="zoneModalLevel"></div>
+      <p class="zone-modal-effect" id="zoneModalEffect"></p>
+      <div class="zone-modal-chips" id="zoneModalChips"></div>
+    </div>
+  </div>
+
+  <!-- QR Scanner modal (single-tap camera scan) -->
+  <input id="qrFileInput" type="file" accept="image/*" capture="environment" hidden />
+  <div class="zone-modal" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle" hidden>
+    <div class="zone-modal-card qr-modal-card">
+      <div class="zone-modal-head">
+        <strong id="qrModalTitle">Scan QR</strong>
+        <button class="icon-btn small" id="closeQrModalBtn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="qr-viewport" id="qrViewport">
+        <video id="qrVideo" autoplay playsinline muted></video>
+        <div class="qr-reticle" aria-hidden="true"></div>
+      </div>
+      <p class="hint qr-status" id="qrStatus" hidden></p>
+    </div>
+  </div>
+
+  <script src="./health.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -26,7 +26,7 @@
   "error.settings.noCityFound": "keine Stadt gefunden, die '%s' entspricht",
   "error.settings.parseFailed": "Suchantwort konnte nicht verarbeitet werden: %v",
   "error.settings.readError": "Lesefehler: %v",
-  "error.settings.regionRequiredEww": "Region, Land ist für die Suche über EasyWeatherWidget erforderlich",
+  "error.settings.regionRequiredEww": "Region, Land ist für die Suche über WeatherGateway erforderlich",
   "error.settings.saveFailed": "Konfiguration konnte nicht gespeichert werden: %v",
   "error.settings.searchApiError": "API-Suchfehler: %d",
   "error.settings.searchFailed": "Suche fehlgeschlagen: %v",

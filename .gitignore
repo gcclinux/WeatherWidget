@@ -31,3 +31,4 @@ weatherwidget-linux-amd64
 archlinux/src/*
 archlinux/pkg/*
 archlinux/weatherwidget-*
+pwa/.certs/

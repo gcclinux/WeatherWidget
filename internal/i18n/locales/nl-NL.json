@@ -26,7 +26,7 @@
   "error.settings.noCityFound": "geen stad gevonden die overeenkomt met '%s'",
   "error.settings.parseFailed": "verwerken van zoekresultaat mislukt: %v",
   "error.settings.readError": "leesfout: %v",
-  "error.settings.regionRequiredEww": "Regio, Land is vereist om te zoeken via EasyWeatherWidget",
+  "error.settings.regionRequiredEww": "Regio, Land is vereist om te zoeken via WeatherGateway",
   "error.settings.saveFailed": "opslaan van configuratie mislukt: %v",
   "error.settings.searchApiError": "API-zoekfout: %d",
   "error.settings.searchFailed": "zoeken mislukt: %v",
