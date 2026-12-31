@@ -273,7 +273,7 @@
   "settings.position.title": "Widget-Position",
   "settings.position.topLeft": "Oben-links",
   "settings.position.topRight": "Oben-rechts",
-  "settings.provider.apiKeyActivation.message": "Bewahren Sie diesen Schlüssel sicher auf. Er wird aktiviert, sobald Ihr Abonnement bestätigt wurde, und deaktiviert, wenn das Abonnement gekündigt wird.",
+  "settings.provider.apiKeyActivation.message": "Bewahren Sie diesen Schlüssel sicher auf. Er wird aktiviert, sobald Ihr Abonnement bestätigt wurde, und deaktiviert, wenn das Abonnement gekündigt wird. Sie können den QR-Code mit der mobilen EasyAtmos-App scannen, um Ihre Einstellungen automatisch zu konfigurieren.",
   "settings.provider.apiKeyActivation.title": "Ihr Pro-API-Schlüssel",
   "settings.provider.apiKeyEmpty": "Bitte geben Sie zuerst einen API-Schlüssel ein",
   "settings.provider.apiKeyLabel": "API-Schlüssel",

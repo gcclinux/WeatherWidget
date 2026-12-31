@@ -280,7 +280,7 @@ func (m *Manager) OpenSettings() {
 		})
 
 		bind("goGetImportQR", func(locale string, cities []config.CityConfig, apiKey string) (string, error) {
-			return qrcode.GenerateDataURI(locale, cities, strings.TrimSpace(apiKey), 240)
+			return qrcode.GenerateSVGDataURI(locale, cities, strings.TrimSpace(apiKey))
 		})
 
 		bind("goGetPosition", func() []int {

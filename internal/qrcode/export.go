@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	goqrcode "github.com/skip2/go-qrcode"
 
@@ -88,4 +89,42 @@ func GenerateDataURI(locale string, cities []config.CityConfig, apiKey string, s
 		return "", err
 	}
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), nil
+}
+
+// GenerateSVGDataURI returns a base64 SVG data URI so WebView/browser <img>
+// elements render razor-sharp QR modules at any DPI or display size.
+func GenerateSVGDataURI(locale string, cities []config.CityConfig, apiKey string) (string, error) {
+	payload, err := BuildPayloadJSON(locale, cities, apiKey)
+	if err != nil {
+		return "", err
+	}
+	qr, err := goqrcode.New(payload, goqrcode.Medium)
+	if err != nil {
+		return "", fmt.Errorf("encode qr code: %w", err)
+	}
+	qr.DisableBorder = true
+	bitmap := qr.Bitmap()
+	n := len(bitmap)
+	if n == 0 {
+		return "", fmt.Errorf("empty qr bitmap")
+	}
+
+	const quiet = 2
+	total := n + quiet*2
+
+	var b strings.Builder
+	b.Grow(n*n*4 + 256)
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges">`, total, total)
+	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="#ffffff"/>`, total, total)
+	b.WriteString(`<path fill="#000000" d="`)
+	for y, row := range bitmap {
+		for x, dark := range row {
+			if dark {
+				fmt.Fprintf(&b, "M%d,%dh1v1h-1z", x+quiet, y+quiet)
+			}
+		}
+	}
+	b.WriteString(`"/></svg>`)
+
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(b.String())), nil
 }

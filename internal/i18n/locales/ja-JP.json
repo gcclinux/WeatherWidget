@@ -274,7 +274,7 @@
   "settings.position.title": "ウィジェットの位置",
   "settings.position.topLeft": "左上",
   "settings.position.topRight": "右上",
-  "settings.provider.apiKeyActivation.message": "このキーを安全に保管してください。サブスクリプション確認後に有効化されます。",
+  "settings.provider.apiKeyActivation.message": "このキーを安全に保管してください。サブスクリプション確認後に有効化されます。モバイル版 EasyAtmos アプリで QR コードをスキャンすると、設定を自動的に構成できます。",
   "settings.provider.apiKeyActivation.title": "Pro APIキー",
   "settings.provider.apiKeyEmpty": "最初にAPIキーを入力してください",
   "settings.provider.apiKeyLabel": "APIキー",

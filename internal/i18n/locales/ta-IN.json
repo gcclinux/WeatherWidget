@@ -274,7 +274,7 @@
   "settings.position.title": "விட்ஜெட் நிலை",
   "settings.position.topLeft": "மேல்-இடது",
   "settings.position.topRight": "மேல்-வலது",
-  "settings.provider.apiKeyActivation.message": "இந்த விசையை பாதுகாப்பாக வைத்திருங்கள். உங்கள் சந்தா உறுதிசெய்யப்பட்டவுடன் இது செயல்படுத்தப்படும்.",
+  "settings.provider.apiKeyActivation.message": "இந்த விசையை பாதுகாப்பாக வைத்திருங்கள். உங்கள் சந்தா உறுதிசெய்யப்பட்டவுடன் இது செயல்படுத்தப்படும். உங்கள் அமைப்புகளைத் தானாக உள்ளமைக்க மொபைல் EasyAtmos செயலியில் QR குறியீட்டை ஸ்கேன் செய்யலாம்.",
   "settings.provider.apiKeyActivation.title": "உங்கள் புரோ API விசை",
   "settings.provider.apiKeyEmpty": "முதலில் API விசையை உள்ளிடவும்",
   "settings.provider.apiKeyLabel": "API விசை",

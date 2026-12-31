@@ -273,7 +273,7 @@
   "settings.position.title": "Widget Konumu",
   "settings.position.topLeft": "Sol Üst",
   "settings.position.topRight": "Sağ Üst",
-  "settings.provider.apiKeyActivation.message": "Bu anahtarı güvende tutun. Aboneliğiniz onaylandıktan sonra etkinleştirilecek, iptal edilirse devre dışı bırakılacaktır.",
+  "settings.provider.apiKeyActivation.message": "Bu anahtarı güvende tutun. Aboneliğiniz onaylandıktan sonra etkinleştirilecek, iptal edilirse devre dışı bırakılacaktır. Ayarlarınızı otomatik olarak yapılandırmak için QR kodunu mobil EasyAtmos uygulamasıyla tarayabilirsiniz.",
   "settings.provider.apiKeyActivation.title": "Pro API Anahtarınız",
   "settings.provider.apiKeyEmpty": "Lütfen önce bir API anahtarı girin",
   "settings.provider.apiKeyLabel": "API Anahtarı",

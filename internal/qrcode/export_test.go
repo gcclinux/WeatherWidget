@@ -53,3 +53,16 @@ func TestGeneratePNGAndDataURI(t *testing.T) {
 		t.Fatalf("expected PNG data URI prefix, got %q", uri[:30])
 	}
 }
+
+func TestGenerateSVGDataURI(t *testing.T) {
+	cities := []config.CityConfig{
+		{Name: "London", Region: "GB", Latitude: 51.5074, Longitude: -0.1278, Timezone: "Europe/London"},
+	}
+	uri, err := GenerateSVGDataURI("en-GB", cities, "425cbaa0-9019-428b-8356-6c69ec71d668")
+	if err != nil {
+		t.Fatalf("GenerateSVGDataURI: %v", err)
+	}
+	if !strings.HasPrefix(uri, "data:image/svg+xml;base64,") {
+		t.Fatalf("expected SVG data URI prefix, got %q", uri[:30])
+	}
+}

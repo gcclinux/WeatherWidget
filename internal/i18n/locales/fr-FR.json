@@ -273,7 +273,7 @@
   "settings.position.title": "Position du widget",
   "settings.position.topLeft": "Haut-gauche",
   "settings.position.topRight": "Haut-droite",
-  "settings.provider.apiKeyActivation.message": "Conservez cette clé en lieu sûr. Elle sera activée une fois votre abonnement confirmé et désactivée en cas d'annulation.",
+  "settings.provider.apiKeyActivation.message": "Conservez cette clé en lieu sûr. Elle sera activée une fois votre abonnement confirmé et désactivée en cas d'annulation. Vous pouvez scanner le code QR avec l'application mobile EasyAtmos pour configurer automatiquement vos paramètres.",
   "settings.provider.apiKeyActivation.title": "Votre clé API Pro",
   "settings.provider.apiKeyEmpty": "Veuillez d'abord saisir une clé API",
   "settings.provider.apiKeyLabel": "Clé API",

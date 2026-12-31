@@ -273,7 +273,7 @@
   "settings.position.title": "Widget Position",
   "settings.position.topLeft": "Top-Left",
   "settings.position.topRight": "Top-Right",
-  "settings.provider.apiKeyActivation.message": "Keep this key safe. It is, or will be, activated once your subscription is confirmed and will be disabled if the subscription is cancelled.",
+  "settings.provider.apiKeyActivation.message": "Keep this key safe. It is, or will be, activated once your subscription is confirmed and will be disabled if the subscription is cancelled. You can scan the QR code with the Mobile EasyAtmos App to auto-configure your settings.",
   "settings.provider.apiKeyActivation.title": "Your Pro API Key",
   "settings.provider.apiKeyEmpty": "Please enter an API key first",
   "settings.provider.apiKeyLabel": "API Key",

@@ -274,7 +274,7 @@
   "settings.position.title": "小组件位置",
   "settings.position.topLeft": "左上角",
   "settings.position.topRight": "右上角",
-  "settings.provider.apiKeyActivation.message": "请妥善保管此密钥。您的订阅确认后将自动激活。",
+  "settings.provider.apiKeyActivation.message": "请妥善保管此密钥。您的订阅确认后将自动激活。您可以使用 EasyAtmos 移动应用扫描二维码以自动配置您的设置。",
   "settings.provider.apiKeyActivation.title": "您的 Pro API 密钥",
   "settings.provider.apiKeyEmpty": "请先输入 API 密钥",
   "settings.provider.apiKeyLabel": "API 密钥",

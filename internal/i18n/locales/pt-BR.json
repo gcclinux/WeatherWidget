@@ -273,7 +273,7 @@
   "settings.position.title": "Posição do Widget",
   "settings.position.topLeft": "Superior-Esquerdo",
   "settings.position.topRight": "Superior-Direito",
-  "settings.provider.apiKeyActivation.message": "Guarde esta chave com segurança. Ela será ativada assim que a sua assinatura for confirmada e será desativada se a assinatura for cancelada.",
+  "settings.provider.apiKeyActivation.message": "Guarde esta chave com segurança. Ela será ativada assim que a sua assinatura for confirmada e será desativada se a assinatura for cancelada. Você pode escanear o código QR com o aplicativo móvel EasyAtmos para configurar automaticamente suas preferências.",
   "settings.provider.apiKeyActivation.title": "Sua Chave API Pro",
   "settings.provider.apiKeyEmpty": "Por favor, insira uma chave API primeiro",
   "settings.provider.apiKeyLabel": "Chave API",
