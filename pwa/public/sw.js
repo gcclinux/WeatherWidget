@@ -1,12 +1,13 @@
 // Minimal app-shell cache ONLY (network-first so updates show immediately).
 // Zero background polling or background sync.
-const CACHE_NAME = "ww-health-shell-v17";
+const CACHE_NAME = "ww-health-shell-v19";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./health.js",
   "./app.js",
+  "./firebase-init.js",
   "./manifest.json",
   "./icons/icon.svg",
   "./locales/en-GB.json",
