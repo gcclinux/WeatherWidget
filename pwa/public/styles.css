@@ -930,14 +930,14 @@ code {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-width: 360px;
+  max-width: 400px;
 }
 
 .qr-viewport {
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
-  max-height: 250px;
+  max-height: 340px;
   border-radius: 14px;
   overflow: hidden;
   background: #07050f;
@@ -953,11 +953,26 @@ code {
 
 .qr-reticle {
   position: absolute;
-  inset: 18%;
-  border: 2px solid rgba(139, 92, 246, 0.9);
+  inset: 12%;
+  border: 2px solid rgba(139, 92, 246, 0.85);
   border-radius: 16px;
-  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.28);
   pointer-events: none;
+}
+
+.qr-zoom-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 11, 29, 0.72);
+  color: #f6f4ff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
 }
 
 .qr-status {

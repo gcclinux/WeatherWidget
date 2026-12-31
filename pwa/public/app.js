@@ -1,6 +1,9 @@
 (function () {
   const STORAGE_KEY = "ww_health_mobile_v1";
   const EWW_BASE_URL = "https://weather-gateway-ricardo.web.app";
+  const TELEMETRY_ENDPOINT = "https://weather-gateway-ricardo.web.app/api/v1/telemetry";
+  const APP_VERSION = "2.4.0";
+  const MAX_TELEMETRY_PINGS = 5;
   const SUPPORTED_LOCALES = [
     { code: "en-GB", label: "English (en-GB)" },
     { code: "de-DE", label: "Deutsch (de-DE)" },
@@ -40,6 +43,8 @@
     cache: {},
     lastFetchedAt: null,
     activeIndex: 0,
+    telemetryOptOut: false,
+    telemetryPingsSent: 0,
   };
 
   let state = loadState();
@@ -73,6 +78,7 @@
   const qrVideo = document.getElementById("qrVideo");
   const qrViewport = document.getElementById("qrViewport");
   const qrStatus = document.getElementById("qrStatus");
+  const qrZoomBtn = document.getElementById("qrZoomBtn");
   const qrFileInput = document.getElementById("qrFileInput");
 
   // --- i18n ---
@@ -121,6 +127,8 @@
             : [...DEFAULT_STATE.pollutants],
         cityTimezones: parsed.cityTimezones && typeof parsed.cityTimezones === "object" ? parsed.cityTimezones : {},
         cache: parsed.cache && typeof parsed.cache === "object" ? parsed.cache : {},
+        telemetryOptOut: Boolean(parsed.telemetryOptOut),
+        telemetryPingsSent: Number.isInteger(parsed.telemetryPingsSent) && parsed.telemetryPingsSent >= 0 ? parsed.telemetryPingsSent : 0,
       };
     } catch {
       return structuredClone(DEFAULT_STATE);
@@ -276,7 +284,7 @@
   function stopQrCamera() {
     qrScanning = false;
     if (qrScanRaf) {
-      cancelAnimationFrame(qrScanRaf);
+      clearTimeout(qrScanRaf);
       qrScanRaf = null;
     }
     if (qrStream) {
@@ -284,6 +292,7 @@
       qrStream = null;
     }
     if (qrVideo) qrVideo.srcObject = null;
+    if (qrZoomBtn) qrZoomBtn.hidden = true;
   }
 
   function closeQrModal() {
@@ -293,18 +302,53 @@
     qrStatus.textContent = "";
   }
 
+  const qrCanvas = document.createElement("canvas");
+  const qrCtx = qrCanvas.getContext("2d", { willReadFrequently: true });
+
+  function decodeCanvasWithJsQR(source, width, height, cropCenter = false, fastOnly = false) {
+    if (typeof window.jsQR !== "function" || !width || !height) return null;
+    let sx = 0, sy = 0, sw = width, sh = height;
+    if (cropCenter) {
+      // Crop the inner 76% square (matching the wider scan reticle) for crisp PC-screen QR modules
+      const side = Math.round(Math.min(width, height) * 0.76);
+      sx = Math.round((width - side) / 2);
+      sy = Math.round((height - side) / 2);
+      sw = side;
+      sh = side;
+    }
+    const maxDim = cropCenter ? 880 : 1024;
+    const scale = Math.min(1, maxDim / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    qrCanvas.width = w;
+    qrCanvas.height = h;
+    qrCtx.drawImage(source, sx, sy, sw, sh, 0, 0, w, h);
+    const imgData = qrCtx.getImageData(0, 0, w, h);
+    const result = window.jsQR(imgData.data, w, h, {
+      inversionAttempts: fastOnly ? "dontInvert" : "attemptBoth",
+    });
+    return result && result.data ? result.data : null;
+  }
+
   async function decodeQrFromFile(file) {
     if (!file) return;
-    if (!("BarcodeDetector" in window)) {
-      showToast(tm("qrNoBarcode"));
-      return;
-    }
     try {
       const bitmap = await createImageBitmap(file);
-      const detector = new BarcodeDetector({ formats: ["qr_code"] });
-      const codes = await detector.detect(bitmap);
-      if (codes && codes.length > 0 && codes[0].rawValue) {
-        await applyImportedConfig(codes[0].rawValue);
+      if ("BarcodeDetector" in window) {
+        try {
+          const detector = new BarcodeDetector({ formats: ["qr_code"] });
+          const codes = await detector.detect(bitmap);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            await applyImportedConfig(codes[0].rawValue);
+            return;
+          }
+        } catch {
+          // fall through to jsQR
+        }
+      }
+      const raw = decodeCanvasWithJsQR(bitmap, bitmap.width, bitmap.height);
+      if (raw) {
+        await applyImportedConfig(raw);
       } else {
         showToast(tm("qrInvalid"));
       }
@@ -344,28 +388,107 @@
 
     try {
       qrStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
         audio: false,
       });
       qrVideo.srcObject = qrStream;
       await qrVideo.play();
 
-      if (!("BarcodeDetector" in window)) {
+      // Enable continuous autofocus & optional 1×/2× zoom button when supported
+      const track = qrStream.getVideoTracks && qrStream.getVideoTracks()[0];
+      if (track && typeof track.getCapabilities === "function" && typeof track.applyConstraints === "function") {
+        try {
+          const caps = track.getCapabilities();
+          const advanced = {};
+          if (caps.focusMode && caps.focusMode.includes("continuous")) {
+            advanced.focusMode = "continuous";
+          }
+          if (caps.exposureMode && caps.exposureMode.includes("continuous")) {
+            advanced.exposureMode = "continuous";
+          }
+          if (Object.keys(advanced).length > 0) {
+            await track.applyConstraints({ advanced: [advanced] });
+          }
+
+          if (caps.zoom && caps.zoom.max > caps.zoom.min && qrZoomBtn) {
+            const minZ = Math.max(1, caps.zoom.min);
+            const targetZ = Math.min(caps.zoom.max, 2);
+            let zoomed = true;
+            const applyZoom = async (useZoom) => {
+              const z = useZoom ? targetZ : minZ;
+              try {
+                await track.applyConstraints({ advanced: [{ zoom: z }] });
+              } catch {
+                try {
+                  await track.applyConstraints({ zoom: z });
+                } catch {
+                  // ignore if camera refuses zoom change
+                }
+              }
+              qrZoomBtn.textContent = useZoom ? `${Number(targetZ.toFixed(1))}×` : "1×";
+            };
+            qrZoomBtn.hidden = false;
+            await applyZoom(true);
+            qrZoomBtn.onclick = async () => {
+              zoomed = !zoomed;
+              await applyZoom(zoomed);
+            };
+          }
+        } catch {
+          // ignore if unsupported
+        }
+      }
+
+      let detector = null;
+      if ("BarcodeDetector" in window) {
+        try {
+          const supported =
+            typeof BarcodeDetector.getSupportedFormats === "function"
+              ? await BarcodeDetector.getSupportedFormats()
+              : ["qr_code"];
+          if (supported.includes("qr_code")) {
+            detector = new BarcodeDetector({ formats: ["qr_code"] });
+          }
+        } catch {
+          detector = null;
+        }
+      }
+
+      if (!detector && typeof window.jsQR !== "function") {
         closeQrModal();
         showToast(tm("qrNoBarcode"));
         return;
       }
 
-      const detector = new BarcodeDetector({ formats: ["qr_code"] });
       qrScanning = true;
+      let frameCount = 0;
 
       const scanFrame = async () => {
         if (!qrScanning || qrModal.hidden) return;
         try {
-          if (qrVideo.readyState >= 2) {
-            const codes = await detector.detect(qrVideo);
-            if (codes && codes.length > 0 && codes[0].rawValue) {
-              const raw = codes[0].rawValue;
+          if (qrVideo.readyState >= 2 && qrVideo.videoWidth > 0) {
+            let raw = null;
+            if (detector) {
+              try {
+                const codes = await detector.detect(qrVideo);
+                if (codes && codes.length > 0 && codes[0].rawValue) {
+                  raw = codes[0].rawValue;
+                }
+              } catch {
+                detector = null;
+              }
+            }
+            if (!raw && typeof window.jsQR === "function") {
+              // Fast dark-on-light center crop first; alternate full-frame & attemptBoth for inverted QRs
+              const cropCenter = frameCount % 3 !== 2;
+              const fastOnly = frameCount % 4 !== 3;
+              raw = decodeCanvasWithJsQR(qrVideo, qrVideo.videoWidth, qrVideo.videoHeight, cropCenter, fastOnly);
+            }
+            if (raw) {
               closeQrModal();
               await applyImportedConfig(raw);
               return;
@@ -374,9 +497,10 @@
         } catch {
           // keep scanning silently
         }
-        qrScanRaf = requestAnimationFrame(scanFrame);
+        frameCount++;
+        qrScanRaf = setTimeout(scanFrame, 90);
       };
-      qrScanRaf = requestAnimationFrame(scanFrame);
+      qrScanRaf = setTimeout(scanFrame, 90);
     } catch (err) {
       console.warn("getUserMedia failed, falling back to native camera:", err);
       launchNativeCameraFallback();
@@ -778,6 +902,33 @@
     return { tzName: "", tzOffsetSec: Math.round(lon / 15) * 3600 };
   }
 
+  // --- Anonymous Startup Telemetry (matches desktop internal/telemetry/telemetry.go) ---
+  // Sends up to MAX_TELEMETRY_PINGS anonymous startup pings per installation with
+  // app_os: "pwa". No install_id, browser name, or personal data is collected.
+  async function sendStartupTelemetry() {
+    if (state.telemetryOptOut || state.telemetryPingsSent >= MAX_TELEMETRY_PINGS) return;
+    const payload = {
+      app_version: APP_VERSION,
+      app_style: "health",
+      app_mode: state.apiKey && state.apiKey.trim() ? "pro" : "free",
+      app_os: "pwa",
+      app_start: Math.floor(Date.now() / 1000),
+    };
+    try {
+      const res = await fetch(TELEMETRY_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        state.telemetryPingsSent = (state.telemetryPingsSent || 0) + 1;
+        saveState();
+      }
+    } catch {
+      // Best-effort only — never block app startup or show errors to users.
+    }
+  }
+
   // --- Network fetch via WeatherGateway (Pro) ---
   // Pulls ONLY on app open, foreground resume (>10m), or manual refresh.
   async function fetchCityLive(cityName, apiKey) {
@@ -1137,6 +1288,15 @@
               <button class="btn btn-secondary" style="flex:1" id="copyCfgBtn" type="button">${escapeHtml(tm("copyQr"))}</button>
               <button class="btn btn-danger" id="resetBtn" type="button">${escapeHtml(tm("reset"))}</button>
             </div>
+
+            <div class="form-group">
+              <label>${escapeHtml(tr("settings.about.telemetry.title", "Anonymous Telemetry"))}</label>
+              <label class="toggle-chip">
+                <input type="checkbox" id="telemetryOptOutInput" ${state.telemetryOptOut ? "checked" : ""} />
+                <span>${escapeHtml(tr("settings.about.telemetry.optOut", "Opt out of anonymous usage telemetry"))}</span>
+              </label>
+              <p class="hint">${escapeHtml(tr("settings.about.telemetry.description", "Sends up to 5 anonymous pings per installation to guide updates. No IP addresses, device IDs, or personal data are collected. Opt out anytime."))}</p>
+            </div>
           </div>
         </article>
       </section>
@@ -1154,7 +1314,15 @@
     const refreshNowBtn = document.getElementById("refreshNowBtn");
     const copyCfgBtn = document.getElementById("copyCfgBtn");
     const resetBtn = document.getElementById("resetBtn");
+    const telemetryOptOutInput = document.getElementById("telemetryOptOutInput");
     if (!saveSettingsBtn) return;
+
+    if (telemetryOptOutInput) {
+      telemetryOptOutInput.addEventListener("change", () => {
+        state.telemetryOptOut = Boolean(telemetryOptOutInput.checked);
+        saveState();
+      });
+    }
 
     // Live-translate Settings slide immediately when language changes
     langSelect.addEventListener("change", async () => {
@@ -1504,5 +1672,6 @@
     } else {
       refreshActiveCity({ reason: "open" });
     }
+    sendStartupTelemetry();
   })();
 })();

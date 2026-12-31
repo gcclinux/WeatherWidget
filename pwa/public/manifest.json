@@ -1,7 +1,7 @@
 {
-  "name": "WeatherWidget Health",
-  "short_name": "Health AQI",
-  "description": "Mobile Health & Air Quality view for WeatherWidget. Pulls data only when open.",
+  "name": "EasyAtmos",
+  "short_name": "EasyAtmos",
+  "description": "Mobile Health & Air Quality view for EasyAtmos. Pulls data only when open.",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",

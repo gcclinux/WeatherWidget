@@ -9,7 +9,7 @@
     ],
     "headers": [
       {
-        "source": "/sw.js",
+        "source": "/@(sw.js|index.html|app.js|health.js|styles.css|manifest.json)",
         "headers": [
           {
             "key": "Cache-Control",
