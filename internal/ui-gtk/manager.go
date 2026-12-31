@@ -652,7 +652,7 @@ func (m *manager) panelSize() (int, int) {
 		return count*simpleCardWidth + (count-1)*3, simpleCardH
 	}
 	if m.viewMode == config.ViewModeHealth {
-		const healthCardH = 310
+		const healthCardH = 295 // 310 * 0.95
 		return healthCardWidth, count*healthCardH + (count-1)*3
 	}
 	// Enhanced view: cards stacked vertically. Each card is ~380px wide and

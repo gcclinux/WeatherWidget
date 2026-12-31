@@ -20,7 +20,7 @@ import (
 	"weatherwidget/internal/weather"
 )
 
-const healthCardWidth = 580
+const healthCardWidth = 579 // 609 * 0.95
 
 // healthCityPanel implements panelView for the Health & Air Quality HUD on GTK.
 type healthCityPanel struct {
@@ -126,7 +126,7 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 		timeFormat: config.TimeFormat24h,
 	}
 
-	root, err := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 7)
+	root, err := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 5)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +204,7 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	bodyRow.PackStart(p.bodyArea, false, false, 0)
 
 	rightCol, _ := gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 5)
-	rightCol.SetSizeRequest(316, -1)
+	rightCol.SetSizeRequest(315, -1) // 316 - 1px of card width vs. original
 	rightCol.SetVExpand(true)
 
 	pollHdr, _ := gtk.LabelNew("")
@@ -213,7 +213,7 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	pollHdr.SetHAlign(gtk.ALIGN_START)
 	rightCol.PackStart(pollHdr, false, false, 0)
 
-	p.pollutantsBox, _ = gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 4)
+	p.pollutantsBox, _ = gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 3)
 	rightCol.PackStart(p.pollutantsBox, false, false, 0)
 
 	profHdr, _ := gtk.LabelNew("")
@@ -222,7 +222,7 @@ func newHealthCityPanel(city, region, timezone string, lm *i18n.LocaleManager) (
 	profHdr.SetHAlign(gtk.ALIGN_START)
 	rightCol.PackStart(profHdr, false, false, 0)
 
-	p.profilesBox, _ = gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 4)
+	p.profilesBox, _ = gtk.BoxNew(gtk.ORIENTATION_VERTICAL, 3)
 	p.profilesBox.SetVExpand(true)
 	rightCol.PackStart(p.profilesBox, true, true, 0)
 
@@ -589,7 +589,7 @@ func (p *healthCityPanel) makePollutantPill(it weather.HealthPollutantItem) *gtk
 			background-color: rgba(255, 255, 255, 0.06);
 			border: 1px solid alpha(%s, 0.35);
 			border-radius: 6px;
-			padding: 4px 7px;
+			padding: 3px 7px;
 		}
 	`, hex))
 	if sc, err := pill.GetStyleContext(); err == nil {
@@ -658,7 +658,7 @@ func (p *healthCityPanel) makeProfileCard(it weather.HealthProfileItem, expand b
 			background-color: alpha(%s, %.2f);
 			border: 1px solid alpha(%s, %.2f);
 			border-radius: 6px;
-			padding: 4px 7px;
+			padding: 3px 7px;
 		}
 	`, hex, bgAlpha, hex, borderAlpha))
 	if sc, err := card.GetStyleContext(); err == nil {
