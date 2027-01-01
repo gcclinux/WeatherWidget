@@ -1,6 +1,6 @@
 // Minimal app-shell cache ONLY (network-first so updates show immediately).
 // Zero background polling or background sync.
-const CACHE_NAME = "ww-health-shell-v25";
+const CACHE_NAME = "ww-health-shell-v27";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

@@ -980,6 +980,55 @@ code {
   min-height: 15px;
 }
 
+.pro-activation-box {
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(139, 92, 246, 0.42);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pro-activation-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ddd6fe;
+}
+
+.pro-activation-key-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pro-activation-key {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: #f6f4ff;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 7px 9px;
+  word-break: break-all;
+  user-select: all;
+}
+
+.pro-activation-key.masked {
+  letter-spacing: 0.08em;
+  user-select: none;
+  color: var(--text-secondary);
+}
+
+.pro-btn {
+  width: 100%;
+  background: linear-gradient(135deg, #7c3aed, #6366f1);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
 [hidden] {
   display: none !important;
 }

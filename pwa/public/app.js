@@ -2,6 +2,8 @@
   const STORAGE_KEY = "ww_health_mobile_v1";
   const EWW_BASE_URL = "https://weather-gateway-ricardo.web.app";
   const TELEMETRY_ENDPOINT = "https://weather-gateway-ricardo.web.app/api/v1/telemetry";
+  const STRIPE_PRO_PAYMENT_URL = "https://buy.stripe.com/bJe3cvaJOa650fQ8cPdZ603?client_reference_id=";
+  const EWW_API_KEY_LEN = 36;
   const APP_VERSION = "2.4.0";
   const MAX_TELEMETRY_PINGS = 5;
   const SUPPORTED_LOCALES = [
@@ -45,6 +47,7 @@
     activeIndex: 0,
     telemetryOptOut: false,
     telemetryPingsSent: 0,
+    proKeyPending: false,
   };
 
   let state = loadState();
@@ -129,6 +132,7 @@
         cache: parsed.cache && typeof parsed.cache === "object" ? parsed.cache : {},
         telemetryOptOut: Boolean(parsed.telemetryOptOut),
         telemetryPingsSent: Number.isInteger(parsed.telemetryPingsSent) && parsed.telemetryPingsSent >= 0 ? parsed.telemetryPingsSent : 0,
+        proKeyPending: Boolean(parsed.proKeyPending),
       };
     } catch {
       return structuredClone(DEFAULT_STATE);
@@ -902,6 +906,38 @@
     return { tzName: "", tzOffsetSec: Math.round(lon / 15) * 3600 };
   }
 
+  // Generates a 36-char UUID v4 matching desktop internal/ui-windows/settings.go
+  function generateClientReferenceID() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    const bytes = new Uint8Array(16);
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
+  function startProCheckout(currentInputKey) {
+    const trimmed = String(currentInputKey || "").trim();
+    const clientRef = trimmed.length === EWW_API_KEY_LEN ? trimmed : generateClientReferenceID();
+    state.apiKey = clientRef;
+    state.proKeyPending = true;
+    saveState();
+
+    // Open Stripe Checkout link with the generated UUID as client_reference_id
+    const checkoutURL = STRIPE_PRO_PAYMENT_URL + encodeURIComponent(clientRef);
+    window.open(checkoutURL, "_blank", "noopener,noreferrer");
+
+    state.activeIndex = state.cities.length + 1; // keep user on Settings slide to see their key & activation notice
+    render();
+  }
+
   // --- Anonymous Startup Telemetry (matches desktop internal/telemetry/telemetry.go) ---
   // Sends up to MAX_TELEMETRY_PINGS anonymous startup pings per installation with
   // app_os: "pwa". No install_id, browser name, or personal data is collected.
@@ -1020,6 +1056,9 @@
       const data = await fetchCityLive(cityName, effectiveKey);
       state.cache[cityName] = data;
       state.lastFetchedAt = Date.now();
+      if (effectiveKey !== "free" && state.proKeyPending) {
+        state.proKeyPending = false;
+      }
       saveState();
       if (reason === "manual") showToast(`Updated ${data.name || cityName}`);
     } catch (err) {
@@ -1230,6 +1269,22 @@
       (l) => `<option value="${l.code}" ${state.locale === l.code ? "selected" : ""}>${escapeHtml(l.label)}</option>`
     ).join("");
 
+    const showActivationBox = Boolean(state.apiKey && state.proKeyPending);
+    const maskedKey = "••••••••-••••-••••-••••-••••••••••••";
+    const eyeOpenSvg =
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const activationHtml = showActivationBox
+      ? `
+        <div class="pro-activation-box" id="proActivationBox">
+          <div class="pro-activation-title">${escapeHtml(tr("settings.provider.apiKeyActivation.title", "Your Pro API Key"))}</div>
+          <div class="pro-activation-key-row">
+            <div class="pro-activation-key masked" id="proActivationKey" data-revealed="false">${maskedKey}</div>
+            <button class="icon-btn small" id="toggleProKeyVisBtn" type="button" aria-label="Show API key" aria-pressed="false">${eyeOpenSvg}</button>
+          </div>
+          <p class="hint">${escapeHtml(tr("settings.provider.apiKeyActivation.message", "Keep this key safe. It is, or will be, activated once your subscription is confirmed and will be disabled if the subscription is cancelled."))}</p>
+        </div>`
+      : "";
+
     const removeLabel = tr("settings.locations.removeBtn", "Remove");
     const cityChips = draftCities
       .map(
@@ -1254,6 +1309,8 @@
               <label for="apiKeyInput">WeatherGateway (Pro) ${escapeHtml(tr("settings.provider.apiKeyLabel", "API Key"))} <span class="muted">(UUID)</span></label>
               <input id="apiKeyInput" type="password" autocomplete="off" value="${escapeHtml(state.apiKey)}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
               <p class="hint">${escapeHtml(tm("keyHint"))}</p>
+              <button class="btn pro-btn" id="getProKeyBtn" type="button">${escapeHtml(tr("settings.locations.demoBanner.proBtn", "⚡ Get an Instant Pro Key ($1.99/mo)"))}</button>
+              ${activationHtml}
             </div>
 
             <div class="form-row">
@@ -1314,8 +1371,34 @@
     const refreshNowBtn = document.getElementById("refreshNowBtn");
     const copyCfgBtn = document.getElementById("copyCfgBtn");
     const resetBtn = document.getElementById("resetBtn");
+    const getProKeyBtn = document.getElementById("getProKeyBtn");
+    const toggleProKeyVisBtn = document.getElementById("toggleProKeyVisBtn");
+    const proActivationKeyEl = document.getElementById("proActivationKey");
     const telemetryOptOutInput = document.getElementById("telemetryOptOutInput");
     if (!saveSettingsBtn) return;
+
+    if (toggleProKeyVisBtn && proActivationKeyEl) {
+      const eyeOpenSvg =
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+      const eyeOffSvg =
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.49"/><path d="M1 1l22 22"/></svg>';
+      toggleProKeyVisBtn.addEventListener("click", () => {
+        const revealed = proActivationKeyEl.dataset.revealed === "true";
+        const nextRevealed = !revealed;
+        proActivationKeyEl.dataset.revealed = String(nextRevealed);
+        proActivationKeyEl.classList.toggle("masked", !nextRevealed);
+        proActivationKeyEl.textContent = nextRevealed ? state.apiKey : "••••••••-••••-••••-••••-••••••••••••";
+        toggleProKeyVisBtn.innerHTML = nextRevealed ? eyeOffSvg : eyeOpenSvg;
+        toggleProKeyVisBtn.setAttribute("aria-label", nextRevealed ? "Hide API key" : "Show API key");
+        toggleProKeyVisBtn.setAttribute("aria-pressed", String(nextRevealed));
+      });
+    }
+
+    if (getProKeyBtn) {
+      getProKeyBtn.addEventListener("click", () => {
+        startProCheckout(apiKeyInput.value);
+      });
+    }
 
     if (telemetryOptOutInput) {
       telemetryOptOutInput.addEventListener("change", () => {
@@ -1337,7 +1420,23 @@
     });
 
     const refreshCityChips = () => {
-      const removeLabel = tr("settings.locations.removeBtn", "Remove");
+      const showActivationBox = Boolean(state.apiKey && state.proKeyPending);
+    const maskedKey = "••••••••-••••-••••-••••-••••••••••••";
+    const eyeOpenSvg =
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const activationHtml = showActivationBox
+      ? `
+        <div class="pro-activation-box" id="proActivationBox">
+          <div class="pro-activation-title">${escapeHtml(tr("settings.provider.apiKeyActivation.title", "Your Pro API Key"))}</div>
+          <div class="pro-activation-key-row">
+            <div class="pro-activation-key masked" id="proActivationKey" data-revealed="false">${maskedKey}</div>
+            <button class="icon-btn small" id="toggleProKeyVisBtn" type="button" aria-label="Show API key" aria-pressed="false">${eyeOpenSvg}</button>
+          </div>
+          <p class="hint">${escapeHtml(tr("settings.provider.apiKeyActivation.message", "Keep this key safe. It is, or will be, activated once your subscription is confirmed and will be disabled if the subscription is cancelled."))}</p>
+        </div>`
+      : "";
+
+    const removeLabel = tr("settings.locations.removeBtn", "Remove");
       cityListEl.innerHTML = draftCities
         .map(
           (city, idx) => `
