@@ -37,6 +37,7 @@
     cities: ["London, GB", "New York, US", "Amsterdam, NL"],
     profiles: ["sensitive"],
     pollutants: [...HealthEngine.DEFAULT_POLLUTANTS],
+    includeWeatherForecast: false,
     cityTimezones: {
       "London, GB": "Europe/London",
       "New York, US": "America/New_York",
@@ -133,6 +134,7 @@
         telemetryOptOut: Boolean(parsed.telemetryOptOut),
         telemetryPingsSent: Number.isInteger(parsed.telemetryPingsSent) && parsed.telemetryPingsSent >= 0 ? parsed.telemetryPingsSent : 0,
         proKeyPending: Boolean(parsed.proKeyPending),
+        includeWeatherForecast: Boolean(parsed.includeWeatherForecast),
       };
     } catch {
       return structuredClone(DEFAULT_STATE);
@@ -147,8 +149,35 @@
     }
   }
 
+  function isProMode() {
+    return Boolean(state.apiKey && state.apiKey.trim());
+  }
+
+  function showWeatherPages() {
+    return Boolean(state.includeWeatherForecast && isProMode());
+  }
+
+  function buildSlides() {
+    const slides = [];
+    const withWeather = showWeatherPages();
+    state.cities.forEach((cityKey, cityIdx) => {
+      slides.push({ type: "health", cityIdx, cityKey });
+      if (withWeather) {
+        slides.push({ type: "weather", cityIdx, cityKey });
+      }
+    });
+    slides.push({ type: "healthPrefs" });
+    slides.push({ type: "settings" });
+    return slides;
+  }
+
   function totalSlides() {
-    return state.cities.length + 2; // cities + Health & Pollutants + Settings
+    return buildSlides().length;
+  }
+
+  function slideIndexFor(type, cityIdx = 0) {
+    const slides = buildSlides();
+    return slides.findIndex((s) => s.type === type && (type === "healthPrefs" || type === "settings" || s.cityIdx === cityIdx));
   }
 
   // --- Universal QR / config importer ---
@@ -591,6 +620,15 @@
       addShort: "Add",
       severity: "Severity",
       noneDetected: "None detected",
+      healthPrefs: "Health & Pollutants",
+      includeForecast: "Include Weather & Tomorrow Forecast",
+      tomorrowOutlook: "Tomorrow's Outlook",
+      tomorrowHigh: "High",
+      tomorrowLow: "Low",
+      rainChance: "Rain",
+      rainTotal: "Total",
+      healthTab: "Health",
+      weatherTab: "Weather",
       maxProfiles: "Select up to 2 health profiles",
       minProfiles: "Keep at least 1 health profile",
       maxPollutants: "Select up to 6 pollutants",
@@ -877,6 +915,65 @@
     return "⛅";
   }
 
+  function wmoCodeToEmoji(code) {
+    const c = Number(code);
+    if (c === 0) return "☀️";
+    if (c === 1 || c === 2) return "⛅";
+    if (c === 3) return "☁️";
+    if (c >= 45 && c <= 48) return "🌫️";
+    if (c >= 51 && c <= 67) return "🌧️";
+    if (c >= 71 && c <= 77) return "❄️";
+    if (c >= 80 && c <= 82) return "🌦️";
+    if (c >= 85 && c <= 86) return "🌨️";
+    if (c >= 95) return "⛈️";
+    return "⛅";
+  }
+
+  function degToCompass(deg) {
+    if (typeof deg !== "number" || Number.isNaN(deg)) return "";
+    const dirs = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+    return dirs[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+  }
+
+  function formatUnixTimeInCity(unixSec, tzOffsetSec, tzName) {
+    if (!unixSec) return "--:--";
+    const d = new Date(Number(unixSec) * 1000);
+    if (tzName) {
+      try {
+        return new Intl.DateTimeFormat("en-GB", {
+          timeZone: tzName,
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).format(d);
+      } catch {
+        // fall through
+      }
+    }
+    const local = new Date(d.getTime() + (tzOffsetSec || 0) * 1000);
+    return `${String(local.getUTCHours()).padStart(2, "0")}:${String(local.getUTCMinutes()).padStart(2, "0")}`;
+  }
+
+  function formatDateOffsetInCity(dayOffset, tzOffsetSec, tzName) {
+    const d = new Date(Date.now() + dayOffset * 86400 * 1000);
+    if (tzName) {
+      try {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: tzName,
+          day: "2-digit",
+          month: "2-digit",
+        }).formatToParts(d);
+        const map = {};
+        for (const p of parts) map[p.type] = p.value;
+        return `${map.day}/${map.month}`;
+      } catch {
+        // fall through
+      }
+    }
+    const local = new Date(d.getTime() + (tzOffsetSec || 0) * 1000);
+    return `${String(local.getUTCDate()).padStart(2, "0")}/${String(local.getUTCMonth() + 1).padStart(2, "0")}`;
+  }
+
   function parseObsOffsetSec(obsTimeLocal) {
     if (!obsTimeLocal) return null;
     const m = String(obsTimeLocal).match(/([+-])(\d{2}):(\d{2})$/);
@@ -934,7 +1031,7 @@
     const checkoutURL = STRIPE_PRO_PAYMENT_URL + encodeURIComponent(clientRef);
     window.open(checkoutURL, "_blank", "noopener,noreferrer");
 
-    state.activeIndex = state.cities.length + 1; // keep user on Settings slide to see their key & activation notice
+    state.activeIndex = slideIndexFor("settings"); // keep user on Settings slide to see their key & activation notice
     render();
   }
 
@@ -1003,9 +1100,22 @@
     return {
       name: eww.country_code ? `${eww.city_name || city}, ${eww.country_code}` : (eww.city_name || cityName),
       tempC: temp !== undefined ? Number(temp) : null,
+      feelsLikeC: wx.feels_like !== undefined ? Number(wx.feels_like) : wx.FeelsLike !== undefined ? Number(wx.FeelsLike) : null,
+      humidity: wx.humidity !== undefined ? Number(wx.humidity) : wx.Humidity !== undefined ? Number(wx.Humidity) : null,
+      pressure: wx.pressure !== undefined ? Number(wx.pressure) : wx.Pressure !== undefined ? Number(wx.Pressure) : null,
+      windSpeedKmh: (wx.wind_speed !== undefined ? Number(wx.wind_speed) : wx.WindSpeed !== undefined ? Number(wx.WindSpeed) : 0) * 3.6,
+      windGustKmh: (wx.wind_gust !== undefined ? Number(wx.wind_gust) : wx.WindGust !== undefined ? Number(wx.WindGust) : 0) * 3.6,
+      windDir: wx.wind_dir !== undefined ? Number(wx.wind_dir) : wx.WindDir !== undefined ? Number(wx.WindDir) : null,
+      dewPointC: wx.dewpt !== undefined ? Number(wx.dewpt) : wx.DewPt !== undefined ? Number(wx.DewPt) : null,
+      clouds: wx.clouds !== undefined ? Number(wx.clouds) : wx.Clouds !== undefined ? Number(wx.Clouds) : null,
+      visibilityKm: (wx.visibility !== undefined ? Number(wx.visibility) : wx.Visibility !== undefined ? Number(wx.Visibility) : 0) / 1000,
+      sunrise: wx.sunrise || wx.Sunrise || 0,
+      sunset: wx.sunset || wx.Sunset || 0,
       uvIndex: Number.isFinite(uv) ? uv : 0,
       wxIcon: ewwTextToEmoji(freeText),
       condition: freeText,
+      forecast: eww.forecast || null,
+      alert: eww.alert || null,
       tzName,
       tzOffsetSec: tzOffsetSec || 0,
       aqi: pol.aqi || 0,
@@ -1071,10 +1181,13 @@
   }
 
   async function refreshActiveCity(options = {}) {
-    const idx = Math.max(0, Math.min(state.cities.length - 1, state.activeIndex));
-    // Only refresh when currently viewing a city slide (unless forced from Settings Save/Refresh)
-    if (!options.force && state.activeIndex >= state.cities.length) return;
-    await refreshCity(state.cities[idx], options);
+    const slides = buildSlides();
+    const current = slides[state.activeIndex];
+    if (!options.force && (!current || (current.type !== "health" && current.type !== "weather"))) {
+      return;
+    }
+    const cityKey = current && current.cityKey ? current.cityKey : state.cities[0];
+    await refreshCity(cityKey, options);
   }
 
   // --- SVG Human Body Illustration ---
@@ -1181,6 +1294,11 @@
         </label>`;
     }).join("");
 
+    const proActive = isProMode();
+    const forecastChecked = proActive && state.includeWeatherForecast ? "checked" : "";
+    const forecastDisabled = proActive ? "" : "disabled";
+    const forecastDim = proActive ? "" : 'style="opacity:0.5;cursor:not-allowed;"';
+
     return `
       <section class="city-slide" data-index="${slideIdx}" aria-label="${escapeHtml(tm("healthPrefs"))}">
         <article class="health-card settings-card">
@@ -1198,6 +1316,14 @@
               <label>${escapeHtml(tr("health.section.pollutants", "Air Quality & Pollutants"))} <span class="muted">(${draftPollutants.length}/6)</span></label>
               <div class="profile-toggles" id="pollutantToggles" style="grid-template-columns:repeat(3, minmax(0, 1fr));">${pollutantToggles}</div>
             </div>
+
+            <div class="form-group">
+              <label>${escapeHtml(tr("pollution.ticker.title.tomorrow", "Tomorrow's Forecast"))}<span class="pro-tag-inline">Pro</span></label>
+              <label class="toggle-chip" ${forecastDim}>
+                <input type="checkbox" id="includeForecastInput" ${forecastChecked} ${forecastDisabled} />
+                <span>${escapeHtml(tm("includeForecast"))}</span>
+              </label>
+            </div>
           </div>
         </article>
       </section>
@@ -1207,6 +1333,20 @@
   function bindHealthPrefsHandlers() {
     const profileTogglesEl = document.getElementById("profileToggles");
     const pollutantTogglesEl = document.getElementById("pollutantToggles");
+    const includeForecastInput = document.getElementById("includeForecastInput");
+
+    if (includeForecastInput) {
+      includeForecastInput.addEventListener("change", () => {
+        if (!isProMode()) {
+          includeForecastInput.checked = false;
+          return;
+        }
+        state.includeWeatherForecast = Boolean(includeForecastInput.checked);
+        saveState();
+        state.activeIndex = slideIndexFor("healthPrefs");
+        render();
+      });
+    }
 
     if (profileTogglesEl) {
       profileTogglesEl.querySelectorAll("[data-profile]").forEach((input) => {
@@ -1229,7 +1369,7 @@
           }
           state.profiles = [...draftProfiles];
           saveState();
-          state.activeIndex = state.cities.length; // stay on Health & Pollutants slide
+          state.activeIndex = slideIndexFor("healthPrefs");
           render();
         });
       });
@@ -1256,7 +1396,7 @@
           }
           state.pollutants = [...draftPollutants];
           saveState();
-          state.activeIndex = state.cities.length; // stay on Health & Pollutants slide
+          state.activeIndex = slideIndexFor("healthPrefs");
           render();
         });
       });
@@ -1415,7 +1555,16 @@
       state.unit = unitSelect.value === "F" ? "F" : "C";
       saveState();
       await loadLocale(nextLocale);
-      state.activeIndex = state.cities.length + 1; // keep user on Settings slide
+      state.activeIndex = slideIndexFor("settings"); // keep user on Settings slide
+      render();
+    });
+
+    // Live-apply temperature unit (°C / °F) immediately across all city cards
+    unitSelect.addEventListener("change", () => {
+      state.unit = unitSelect.value === "F" ? "F" : "C";
+      state.apiKey = apiKeyInput.value.trim();
+      saveState();
+      state.activeIndex = slideIndexFor("settings"); // keep user on Settings slide
       render();
     });
 
@@ -1516,14 +1665,150 @@
     });
   }
 
+  function renderPagePills(cityIdx, activeType) {
+    if (!showWeatherPages()) return "";
+    const healthIdx = slideIndexFor("health", cityIdx);
+    const weatherIdx = slideIndexFor("weather", cityIdx);
+    return `
+      <div class="page-pills">
+        <button class="page-pill ${activeType === "health" ? "active" : ""}" type="button" data-jump="${healthIdx}">${escapeHtml(tm("healthTab"))}</button>
+        <button class="page-pill ${activeType === "weather" ? "active" : ""}" type="button" data-jump="${weatherIdx}">${escapeHtml(tm("weatherTab"))}</button>
+      </div>
+    `;
+  }
+
+  function renderWeatherSlide(slideIdx, cityKey, cityIdx) {
+    const data = getCityData(cityKey);
+    const clock = formatCityClock(data.tzOffsetSec, data.tzName);
+    const fc = data.forecast || {};
+    const al = data.alert;
+    const windDir = degToCompass(data.windDir);
+    const windVal = typeof data.windSpeedKmh === "number" ? `${data.windSpeedKmh.toFixed(1)} km/h${windDir ? " " + windDir : ""}` : "--";
+    const sunriseText = formatUnixTimeInCity(data.sunrise, data.tzOffsetSec, data.tzName);
+    const sunsetText = formatUnixTimeInCity(data.sunset, data.tzOffsetSec, data.tzName);
+    const humidityText = data.humidity !== null && data.humidity !== undefined ? `${Math.round(data.humidity)}%` : "--";
+    const cloudsText = data.clouds !== null && data.clouds !== undefined ? `${Math.round(data.clouds)}%` : "--";
+    const visText = typeof data.visibilityKm === "number" && data.visibilityKm > 0 ? `${data.visibilityKm.toFixed(1)} km` : "--";
+    const pressureText = data.pressure !== null && data.pressure !== undefined ? `${Math.round(data.pressure)} hPa` : "--";
+    const dewText = data.dewPointC !== null && data.dewPointC !== undefined ? formatTemp(data.dewPointC) : "--";
+    const feelsText = data.feelsLikeC !== null && data.feelsLikeC !== undefined ? formatTemp(data.feelsLikeC) : "--";
+    const condText = data.condition ? data.condition.charAt(0).toUpperCase() + data.condition.slice(1) : "";
+
+    const alertHtml =
+      al && al.event
+        ? `<div class="wx-alert-banner"><strong>⚠ ${escapeHtml(al.event)}</strong>${escapeHtml(al.description ? al.description.slice(0, 140) : al.sender || "")}</div>`
+        : "";
+
+    const tmwIcon = wmoCodeToEmoji(fc.tomorrow_weather_code);
+    const tmwMax = fc.tomorrow_temp_max !== undefined && fc.tomorrow_temp_max !== null ? formatTemp(fc.tomorrow_temp_max) : "--";
+    const tmwMin = fc.tomorrow_temp_min !== undefined && fc.tomorrow_temp_min !== null ? formatTemp(fc.tomorrow_temp_min) : "--";
+    const tmwProb = fc.tomorrow_precip_prob_max !== undefined && fc.tomorrow_precip_prob_max !== null ? `${Math.round(fc.tomorrow_precip_prob_max)}%` : "--";
+    const tmwRainSum = typeof fc.tomorrow_precip_sum_mm === "number" ? `${fc.tomorrow_precip_sum_mm.toFixed(1)} mm` : "--";
+    const tmwGust = typeof fc.tomorrow_gust_max === "number" ? `${Math.round(fc.tomorrow_gust_max * 3.6)} km/h` : "--";
+    const tmwUv = typeof fc.tomorrow_uv_max === "number" ? fc.tomorrow_uv_max.toFixed(1) : "--";
+    const tmwSummary = fc.tomorrow_summary || "";
+    const tmwDate = formatDateOffsetInCity(1, data.tzOffsetSec, data.tzName);
+
+    const tomorrowSummaryLine = `${tr("pollution.ticker.title.tomorrow", "Tomorrow")}: ${tmwMax} / ${tmwMin} · 💧 ${tmwProb}`;
+
+    return `
+      <section class="city-slide" data-index="${slideIdx}" aria-label="${escapeHtml(data.name || cityKey)} weather forecast">
+        <article class="health-card">
+          <div class="card-header">
+            <div class="city-meta">
+              <h1 class="city-name">${escapeHtml(data.name || cityKey)}</h1>
+              <div class="city-clock">
+                <span class="city-time" data-tz="${data.tzOffsetSec || 0}" data-tz-name="${escapeHtml(data.tzName || "")}">${clock.time}</span>
+                <span class="city-date" data-tz-date="${data.tzOffsetSec || 0}" data-tz-name="${escapeHtml(data.tzName || "")}">${clock.date}</span>
+              </div>
+            </div>
+            <div class="header-right">
+              ${renderPagePills(cityIdx, "weather")}
+            </div>
+          </div>
+
+          <div class="wx-hero">
+            <div class="wx-hero-main">
+              <span class="wx-hero-icon" aria-hidden="true">${data.wxIcon || "⛅"}</span>
+              <span class="wx-hero-temp">${formatTemp(data.tempC)}</span>
+            </div>
+            <div class="wx-hero-sub">${escapeHtml(tr("weather.feelsLike", "Feels Like"))} ${feelsText}${condText ? ` · ${escapeHtml(condText)}` : ""}</div>
+          </div>
+
+          ${alertHtml}
+
+          <div>
+            <h2 class="section-title">${escapeHtml(tm("tomorrowOutlook"))} · ${tmwDate}</h2>
+            <div class="wx-grid">
+              <div class="wx-tile">
+                <span class="wx-tile-label">🌡 ${escapeHtml(tm("tomorrowHigh"))}</span>
+                <span class="wx-tile-val">${tmwMax}</span>
+              </div>
+              <div class="wx-tile">
+                <span class="wx-tile-label">❄ ${escapeHtml(tm("tomorrowLow"))}</span>
+                <span class="wx-tile-val">${tmwMin}</span>
+              </div>
+              <div class="wx-tile">
+                <span class="wx-tile-label">☀ UV</span>
+                <span class="wx-tile-val">${tmwUv}</span>
+              </div>
+              <div class="wx-tile">
+                <span class="wx-tile-label">🌧 ${escapeHtml(tm("rainChance"))}</span>
+                <span class="wx-tile-val">${tmwProb}</span>
+              </div>
+              <div class="wx-tile">
+                <span class="wx-tile-label">💧 ${escapeHtml(tm("rainTotal"))}</span>
+                <span class="wx-tile-val">${tmwRainSum}</span>
+              </div>
+              <div class="wx-tile">
+                <span class="wx-tile-label">💨 ${escapeHtml(tr("weather.windGust", "Wind Gust"))}</span>
+                <span class="wx-tile-val" style="font-size:11.5px;">${tmwGust}</span>
+              </div>
+            </div>
+            <div class="wx-meta-strip">
+              🌅 ${escapeHtml(tr("weather.sunrise", "Sunrise"))} ${sunriseText} · 🌇 ${escapeHtml(tr("weather.sunset", "Sunset"))} ${sunsetText}
+            </div>
+          </div>
+
+          <div>
+            <h2 class="section-title">${escapeHtml(tr("pollution.ticker.title.tomorrow", "Tomorrow's Forecast"))} · ${tmwDate}</h2>
+            <div class="wx-tomorrow-card">
+              <div class="wx-tomorrow-top">
+                <div class="wx-tomorrow-temps">
+                  <span aria-hidden="true">${tmwIcon}</span>
+                  <span>${tmwMax} / ${tmwMin}</span>
+                </div>
+                <span class="wx-tomorrow-rain">🌧 ${tmwProb}${tmwRainSum !== "--" ? ` · ${tmwRainSum}` : ""}</span>
+              </div>
+              ${tmwSummary ? `<p class="wx-tomorrow-summary">${escapeHtml(tmwSummary)}</p>` : ""}
+              <div class="wx-tomorrow-meta">💨 ${escapeHtml(tr("weather.windGust", "Wind Gust"))}: ${tmwGust} · ☀ Max UV: ${tmwUv}</div>
+            </div>
+          </div>
+
+          <div class="summary-bar" style="border-color:rgba(56,189,248,0.28);background:rgba(56,189,248,0.08);">
+            <span class="dot" style="background:#38bdf8;"></span>
+            <span>${escapeHtml(tomorrowSummaryLine)}</span>
+          </div>
+        </article>
+      </section>
+    `;
+  }
+
   // --- Main Render ---
   function render() {
     currentPlans = [];
-    const slidesHtml = state.cities
-      .map((cityKey, idx) => {
+    const slides = buildSlides();
+    const slidesHtml = slides
+      .map((s, slideIdx) => {
+        if (s.type === "healthPrefs") return renderHealthPrefsSlide(slideIdx);
+        if (s.type === "settings") return renderSettingsSlide(slideIdx);
+        if (s.type === "weather") return renderWeatherSlide(slideIdx, s.cityKey, s.cityIdx);
+
+        const cityKey = s.cityKey;
+        const idx = s.cityIdx;
         const data = getCityData(cityKey);
         const plan = HealthEngine.planHealthBody(data, state.profiles, tr, state.pollutants);
-        currentPlans.push({ city: data.name || cityKey, plan });
+        currentPlans[idx] = { city: data.name || cityKey, plan };
 
         const clock = formatCityClock(data.tzOffsetSec, data.tzName);
         const aqiCol = HealthEngine.levelColor(plan.overallLevel);
@@ -1578,7 +1863,7 @@
           .join("");
 
         return `
-          <section class="city-slide" data-index="${idx}" aria-label="${escapeHtml(data.name || cityKey)} health overview">
+          <section class="city-slide" data-index="${slideIdx}" aria-label="${escapeHtml(data.name || cityKey)} health overview">
             <article class="health-card">
               <div class="card-header">
                 <div class="city-meta">
@@ -1589,6 +1874,7 @@
                   </div>
                 </div>
                 <div class="header-right">
+                  ${renderPagePills(idx, "health")}
                   <div class="temp-row">
                     <span class="wx-icon" aria-hidden="true">${data.wxIcon || "⛅"}</span>
                     <span class="temp-val">${formatTemp(data.tempC)}</span>
@@ -1625,16 +1911,16 @@
       })
       .join("");
 
-    pagerEl.innerHTML =
-      slidesHtml +
-      renderHealthPrefsSlide(state.cities.length) +
-      renderSettingsSlide(state.cities.length + 1);
-    renderDots();
+    pagerEl.innerHTML = slidesHtml;
+    renderDots(slides);
     bindZoneTaps();
     bindHealthPrefsHandlers();
     bindSettingsHandlers();
+    pagerEl.querySelectorAll("[data-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => goToSlide(Number(btn.dataset.jump)));
+    });
 
-    const maxIdx = totalSlides() - 1;
+    const maxIdx = slides.length - 1;
     state.activeIndex = Math.max(0, Math.min(maxIdx, state.activeIndex));
     requestAnimationFrame(() => {
       pagerEl.scrollTo({ left: state.activeIndex * pagerEl.clientWidth, behavior: "instant" });
@@ -1642,18 +1928,20 @@
     });
   }
 
-  function renderDots() {
-    const cityDots = state.cities
-      .map(
-        (city, idx) =>
-          `<button class="dot-btn ${idx === state.activeIndex ? "active" : ""}" type="button" role="tab" aria-label="Show ${escapeHtml(city)}" data-dot="${idx}"></button>`
-      )
+  function renderDots(slides) {
+    const list = slides || buildSlides();
+    dotsEl.innerHTML = list
+      .map((s, idx) => {
+        const active = idx === state.activeIndex ? "active" : "";
+        if (s.type === "healthPrefs") {
+          return `<button class="dot-btn dot-settings ${active}" type="button" role="tab" aria-label="${escapeHtml(tm("healthPrefs"))}" data-dot="${idx}">♥</button>`;
+        }
+        if (s.type === "settings") {
+          return `<button class="dot-btn dot-settings ${active}" type="button" role="tab" aria-label="${escapeHtml(tm("settings"))}" data-dot="${idx}">⚙</button>`;
+        }
+        return `<button class="dot-btn ${active}" type="button" role="tab" aria-label="Show ${escapeHtml(s.cityKey)}" data-dot="${idx}"></button>`;
+      })
       .join("");
-    const healthIdx = state.cities.length;
-    const healthDot = `<button class="dot-btn dot-settings ${healthIdx === state.activeIndex ? "active" : ""}" type="button" role="tab" aria-label="${escapeHtml(tm("healthPrefs"))}" data-dot="${healthIdx}">♥</button>`;
-    const settingsIdx = state.cities.length + 1;
-    const settingsDot = `<button class="dot-btn dot-settings ${settingsIdx === state.activeIndex ? "active" : ""}" type="button" role="tab" aria-label="${escapeHtml(tm("settings"))}" data-dot="${settingsIdx}">⚙</button>`;
-    dotsEl.innerHTML = cityDots + healthDot + settingsDot;
 
     dotsEl.querySelectorAll("[data-dot]").forEach((btn) => {
       btn.addEventListener("click", () => goToSlide(Number(btn.dataset.dot)));
@@ -1669,14 +1957,16 @@
   }
 
   function goToSlide(idx) {
-    const clamped = Math.max(0, Math.min(totalSlides() - 1, idx));
+    const slides = buildSlides();
+    const clamped = Math.max(0, Math.min(slides.length - 1, idx));
     const changed = clamped !== state.activeIndex;
     state.activeIndex = clamped;
     pagerEl.scrollTo({ left: clamped * pagerEl.clientWidth, behavior: "smooth" });
     updateActiveDot();
     saveState();
-    if (changed && clamped < state.cities.length) {
-      refreshCity(state.cities[clamped], { reason: "slide" });
+    const target = slides[clamped];
+    if (changed && target && (target.type === "health" || target.type === "weather")) {
+      refreshCity(target.cityKey, { reason: "slide" });
     }
   }
 
@@ -1687,13 +1977,15 @@
       clearTimeout(scrollDebounce);
       scrollDebounce = setTimeout(() => {
         const w = pagerEl.clientWidth || 1;
+        const slides = buildSlides();
         const idx = Math.round(pagerEl.scrollLeft / w);
         if (idx !== state.activeIndex) {
-          state.activeIndex = Math.max(0, Math.min(totalSlides() - 1, idx));
+          state.activeIndex = Math.max(0, Math.min(slides.length - 1, idx));
           updateActiveDot();
           saveState();
-          if (state.activeIndex < state.cities.length) {
-            refreshCity(state.cities[state.activeIndex], { reason: "slide" });
+          const target = slides[state.activeIndex];
+          if (target && (target.type === "health" || target.type === "weather")) {
+            refreshCity(target.cityKey, { reason: "slide" });
           }
         }
       }, 60);
